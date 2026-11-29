@@ -55,6 +55,8 @@ class SecurityConfig {
 
         // Evidence capture is authenticated for every tool; burp-history additionally checks its configured owner.
         .requestMatchers("/api/diag/evidence").authenticated()
+        // Burp History storage is available to logged-in accounts; its controller enforces the configured owner.
+        .requestMatchers("/api/diag/burp-history/**").authenticated()
         // Diagnostic tools (e.g. JS beautifier) are available to every logged-in user, not just ADMIN.
         .requestMatchers("/api/diag/js-parser").authenticated()
         .requestMatchers("/api/diag/network-diagnose", "/api/diag/network-diagnose/**").authenticated()

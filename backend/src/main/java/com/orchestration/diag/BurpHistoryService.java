@@ -1,0 +1,94 @@
+package com.orchestration.diag;
+
+import com.orchestration.files.FileProperties;
+import jakarta.persistence.criteria.Predicate;
+import java.io.*;
+import java.nio.file.*;
+import java.security.*;
+import java.time.Instant;
+import java.util.*;
+import java.util.HexFormat;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+
+@Service
+class BurpHistoryService {
+  private static final Logger log = LoggerFactory.getLogger(BurpHistoryService.class);
+  private final BurpHistorySourceRepository sources;
+  private final BurpHistoryItemRepository items;
+  private final BurpHistoryParser parser;
+  private final FileProperties files;
+  BurpHistoryService(BurpHistorySourceRepository sources, BurpHistoryItemRepository items, BurpHistoryParser parser, FileProperties files) {
+    this.sources = sources; this.items = items; this.parser = parser; this.files = files;
+  }
+  @Transactional
+  BurpHistorySource create(String filename, long size, String hash, UUID user) {
+    String name = filename == null || filename.isBlank() ? "upload.xml" : filename;
+    if (name.length() > 255) name = name.substring(name.length()-255);
+    return sources.save(new BurpHistorySource(name, hash, size, user));
+  }
+  @Async("burpHistoryExecutor")
+  public void parseAsync(UUID sourceId, String tempPath) {
+    BurpHistorySource source = sources.findById(sourceId).orElse(null);
+    if (source == null) { deleteTemp(tempPath); return; }
+    try {
+      int count = parser.parse(Path.of(tempPath), source);
+      finish(sourceId, count, null);
+      log.info("burp_history_parse_done source={} items={}", sourceId, count);
+    } catch (Exception error) {
+      int count = error instanceof BurpHistoryParser.ParseFailure failure ? failure.parsed : 0;
+      String message = Optional.ofNullable(error.getMessage()).orElse(error.getClass().getSimpleName());
+      finish(sourceId, count, message);
+      log.warn("burp_history_parse_failed source={} items={} cause={}", sourceId, count, message);
+    } finally { deleteTemp(tempPath); }
+  }
+  @Transactional
+  void finish(UUID id, int count, String error) {
+    sources.findById(id).ifPresent(source -> { if (error == null) source.finish(count); else source.fail(count, error.substring(0, Math.min(500,error.length()))); sources.save(source); });
+  }
+  @Transactional
+  void failUpload(UUID id, String message) { finish(id, 0, message); }
+  private void deleteTemp(String path) { try { Files.deleteIfExists(Path.of(path)); } catch (IOException e) { log.warn("burp_history_temp_delete_failed", e); } }
+  List<BurpHistorySource> listSources(UUID user) { return sources.findByUploadedByUserIdOrderByUploadedAtDesc(user); }
+  BurpHistorySource source(UUID id, UUID user) { return sources.findByIdAndUploadedByUserId(id,user).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)); }
+  @Transactional void deleteSource(UUID id, UUID user) { BurpHistorySource source = source(id,user); sources.delete(source); /* Content-addressed body files may be shared; orphan cleanup is deferred to a separate job. */ }
+  Page<BurpHistoryItem> search(UUID user, int page, int size, String host, String method, String status, String mime,
+      String extension, String protocol, UUID sourceId, String q, String sort) {
+    Map<String,String> allowed = Map.ofEntries(Map.entry("host","host"), Map.entry("method","method"), Map.entry("url","url"),
+        Map.entry("path","path"), Map.entry("status","statusCode"), Map.entry("statusCode","statusCode"),
+        Map.entry("mime","mimeType"), Map.entry("mimeType","mimeType"), Map.entry("extension","extension"),
+        Map.entry("protocol","protocol"), Map.entry("capturedAt","capturedAt"));
+    String[] parts = sort == null || sort.isBlank() ? new String[]{"capturedAt","desc"} : sort.split(",",-1);
+    if (parts.length != 2 || !allowed.containsKey(parts[0]) || !(parts[1].equalsIgnoreCase("asc") || parts[1].equalsIgnoreCase("desc")))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"정렬 조건이 올바르지 않습니다.");
+    Sort order = Sort.by(Sort.Direction.fromString(parts[1]),allowed.get(parts[0]));
+    Specification<BurpHistoryItem> spec = (root, query, cb) -> {
+      List<Predicate> p = new ArrayList<>(); p.add(cb.equal(root.get("uploadedByUserId"),user));
+      exact(p,root,cb,"host",host); exact(p,root,cb,"method",method); exact(p,root,cb,"statusCode",status);
+      exact(p,root,cb,"mimeType",mime); exact(p,root,cb,"extension",extension); exact(p,root,cb,"protocol",protocol);
+      if (sourceId != null) p.add(cb.equal(root.get("sourceId"),sourceId));
+      if (q != null && !q.isBlank()) { String like="%"+q.toLowerCase(Locale.ROOT)+"%"; p.add(cb.or(cb.like(cb.lower(root.get("host")),like),cb.like(cb.lower(root.get("url")),like),cb.like(cb.lower(root.get("path")),like),cb.like(cb.lower(root.get("comment")),like))); }
+      return cb.and(p.toArray(Predicate[]::new));
+    };
+    return items.findAll(spec, PageRequest.of(Math.max(0,page),Math.max(1,Math.min(size,500)),order));
+  }
+  BurpHistoryItem item(UUID id, UUID user) { return items.findByIdAndUploadedByUserId(id,user).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)); }
+  Path bodyPath(String hash) {
+    if (hash == null || !hash.matches("[0-9a-f]{64}")) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    return Path.of(files.originalsPath()).toAbsolutePath().normalize().resolve("burp-history-bodies").resolve(hash.substring(0,2)).resolve(hash);
+  }
+  private static void exact(List<Predicate> predicates, jakarta.persistence.criteria.Root<BurpHistoryItem> root,
+      jakarta.persistence.criteria.CriteriaBuilder cb, String field, String value) { if (value != null && !value.isBlank()) predicates.add(cb.equal(cb.lower(root.get(field)),value.toLowerCase(Locale.ROOT))); }
+  static String hash(Path path) throws Exception {
+    MessageDigest digest=MessageDigest.getInstance("SHA-256");
+    try (InputStream in=new DigestInputStream(Files.newInputStream(path),digest)) { in.transferTo(OutputStream.nullOutputStream()); }
+    return HexFormat.of().formatHex(digest.digest());
+  }
+}
