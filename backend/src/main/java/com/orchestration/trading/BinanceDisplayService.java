@@ -35,7 +35,7 @@ class BinanceDisplayService {
   private static final HttpClient HTTP =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
   private static final long ACCOUNT_TTL_MILLIS = TimeUnit.SECONDS.toMillis(20);
-  private static final long INCOME_TTL_MILLIS = TimeUnit.HOURS.toMillis(1);
+  private static final long INCOME_TTL_MILLIS = TimeUnit.MINUTES.toMillis(5);
   private static final long ACCOUNT_STALE_MILLIS = ACCOUNT_TTL_MILLIS * 3;
   private static final long INCOME_STALE_MILLIS = INCOME_TTL_MILLIS * 3;
   private static final long RETRY_BACKOFF_MILLIS = TimeUnit.SECONDS.toMillis(60);
