@@ -16,6 +16,7 @@ const updates: UpdateGroup[] = [
       'JWT 위조 도구에 jku/x5u, embedded jwk 공격 시나리오 추가, SAML 분석기에 서명 제거·XML 주석 변형 추가',
       'Nuclei/Burp/sqlmap/ffuf/hashcat/curl/PowerShell 등 치트시트 커맨드 옵션 다수 보강, 기술스택 지문 항목 확대',
       'Burp History 뷰어 레이아웃 밀도 개선(불필요한 여백 축소) 및 브라우저 저장소 기반 기록 누적 저장 추가 — 새로고침·재방문해도 기록 유지, 전체 삭제 버튼 추가',
+      'Burp History 뷰어를 실제 Burp Suite UI에 맞춰 재구성 — 다크 테마, Params/Extension/Title/Notes/TLS/IP/Cookies 등 컬럼 확충, 정렬·컬럼너비 조절, Pretty/Raw/Hex/Render 보기, MIME·확장자·상태 필터 추가(Listener port 등 Save items XML에 없는 값은 표시하지 않음)',
     ],
   },
   {
