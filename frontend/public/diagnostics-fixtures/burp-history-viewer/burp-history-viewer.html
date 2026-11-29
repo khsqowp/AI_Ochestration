@@ -47,6 +47,13 @@
   .bc-pane-body mark.del { background: #fbeaec; color: #a43f45; border-radius: 2px; }
   .bc-pane-body mark.add { background: #e6f4ec; color: #276646; border-radius: 2px; }
   .empty { padding: 20px; color: #6f6977; }
+  #fileDialog { width: min(520px, calc(100vw - 32px)); max-height: min(80vh, 700px); padding: 20px; border: 1px solid #eceaf0; border-radius: 16px; color: #252537; background: #fff; box-shadow: 0 14px 36px rgba(0,0,0,.16); }
+  #fileDialog::backdrop { background: rgba(30,27,40,.42); }
+  #fileGroups { max-height: 52vh; overflow: auto; margin: 12px 0; border: 1px solid #eceaf0; border-radius: 10px; }
+  #fileGroups label { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #eceaf0; }
+  #fileGroups label:last-child { border-bottom: 0; }
+  #fileGroups .file-count { margin-left: auto; color: #6f6977; white-space: nowrap; }
+  .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   .warn { color: #8b5a16; font-size: 12.5px; margin: 6px 0 0; }
   .warn:empty { display: none; }
   .bc-pane-body mark { background: #ffe484; color: #252537; border-radius: 2px; padding: 0 1px; }
@@ -118,7 +125,8 @@ html.embedded .history-paths pre { min-height: 35px; max-height: 70px; }
 }
 </style></head><body onload="if(window.self!==window.top||new URLSearchParams(location.search).has('embedded'))document.documentElement.classList.add('embedded')"><main>
 <h1>Burp History 뷰어</h1><p>Burp Suite의 HTTP history XML을 요청 한 줄씩 살펴보고 요청·응답 원문과 경로 목록을 확인한다. 분석은 브라우저 안에서만 일어나며, 불러온 기록은 이 브라우저에 계속 쌓입니다(새로고침해도 유지, 다른 기기·브라우저와는 공유되지 않음). -- 이 HTML 파일 하나로 인터넷 없는 PC에서도 동작한다. 단, 파일을 불러오면 원본이 증거 기록용으로 서버에 전송된다(오프라인에서는 전송이 실패해도 조회에는 영향 없음).</p>
-<section class="panel" id="drop"><button id="load" type="button">파일 불러오기</button> <button id="paste" type="button">클립보드 붙여넣기</button><button id="clear" type="button">전체 삭제</button><input type="file" id="file" accept=".xml,application/xml,text/xml" hidden><p>Proxy &gt; HTTP history에서 우클릭 &gt; Save items로 저장한 XML을 선택하거나 여기에 끌어 놓으세요.</p><span id="status" role="status" aria-live="polite"></span></section>
+<section class="panel" id="drop"><button id="load" type="button">파일 불러오기</button> <button id="paste" type="button">클립보드 붙여넣기</button><button id="clear" type="button">전체 삭제</button><button id="inspect" type="button">조회</button><input type="file" id="file" accept=".xml,application/xml,text/xml" multiple hidden><p>Proxy &gt; HTTP history에서 우클릭 &gt; Save items로 저장한 XML을 선택하거나 여기에 끌어 놓으세요.</p><span id="status" role="status" aria-live="polite"></span></section>
+<dialog id="fileDialog" aria-labelledby="fileDialogTitle"><h2 id="fileDialogTitle">불러온 파일 관리</h2><div class="dialog-actions"><button id="selectAllFiles" type="button">전체 선택</button><button id="deselectAllFiles" type="button">전체 해제</button></div><div id="fileGroups"></div><div class="dialog-actions"><button id="deleteFiles" type="button">선택 삭제</button><button id="closeFileDialog" type="button">닫기</button></div></dialog>
 <div class="history-workspace"><section class="panel"><h2>HTTP History</h2><p id="summary">XML 파일을 불러오세요.</p><div class="controls"><label>키워드 검색 <input id="search" type="search" placeholder="요청+응답 본문(헤더+바디) 전체에서 검색"></label><label class="sync"><input type="checkbox" id="searchRegex">정규식</label><label class="sync"><input type="checkbox" id="searchCase">대소문자 구분</label><label>상태 <select id="filter"><option value="">전체</option></select></label><details class="filter-settings"><summary>필터 설정</summary><div class="filter-options" id="mimeFilters"></div><label>확장자 숨기기 <input id="hiddenExtensions" type="text" placeholder="css,js,gif,jpg,png,svg,woff,woff2"></label><div class="filter-options" id="statusCategories"><label><input type="checkbox" value="2" checked>2xx</label><label><input type="checkbox" value="3" checked>3xx</label><label><input type="checkbox" value="4" checked>4xx</label><label><input type="checkbox" value="5" checked>5xx</label><label><input type="checkbox" value="none" checked>응답없음</label></div></details></div><p class="warn" id="searchError" role="alert"></p><div class="table-wrap"><table><thead><tr><th scope="col" class="unsortable">#</th><th scope="col">Host</th><th scope="col">Method</th><th scope="col">URL</th><th scope="col">Params</th><th scope="col">Status</th><th scope="col">Length</th><th scope="col">MIME type</th><th scope="col">Extension</th><th scope="col">Title</th><th scope="col">Notes</th><th scope="col">TLS</th><th scope="col">IP</th><th scope="col">Cookies</th><th scope="col">Time</th></tr></thead><tbody id="rows"></tbody></table></div><div class="controls"><button id="prev" disabled>이전</button><span id="page" role="status"></span><button id="next" disabled>다음</button></div></section>
 <div id="hresize2" role="separator" aria-orientation="horizontal" aria-label="목록·상세 영역 크기 조절" tabindex="0"></div>
 <section class="panel" id="detail" hidden><h2 id="selection"></h2><div class="result-grid"><div class="bc-pane"><div class="bc-pane-head"><label>Request <select id="requestMode"><option>Pretty</option><option>Raw</option><option>Hex</option></select></label></div><pre class="bc-pane-body" id="request"></pre></div><div class="bc-pane"><div class="bc-pane-head"><label>Response <select id="responseMode"><option>Pretty</option><option>Raw</option><option>Hex</option><option>Render</option></select></label></div><pre class="bc-pane-body" id="response"></pre><iframe id="responseFrame" sandbox="" hidden title="HTML 응답 미리보기"></iframe></div></div></section></div>
@@ -226,6 +234,15 @@ async function dbClear() {
     tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('IndexedDB clear failed'));
   });
 }
+async function dbDeleteKeys(keys) {
+  if (!keys.length) return;
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, 'readwrite'), store = tx.objectStore(DB_STORE);
+    for (const key of keys) store.delete(key);
+    tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('IndexedDB delete failed'));
+  });
+}
 async function restoreFromDb() {
   try {
     items = (await dbGetAll()).sort((a,b) => a.seq-b.seq);
@@ -237,7 +254,7 @@ function urlPath(url) {
   // Preserve percent escapes and dot segments; URL() would normalize those paths.
   return url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '') || '/';
 }
-function parseHistory(text) {
+function parseHistory(text, sourceLabel) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   if (doc.querySelector('parsererror')) throw new Error('XML 파싱 실패 -- Save items XML 파일인지 확인하세요.');
   if (doc.documentElement.tagName !== 'items') throw new Error('Burp items XML 파일이 아닙니다.');
@@ -247,7 +264,7 @@ function parseHistory(text) {
     const host = rawHost || '—', method = rawMethod || 'GET', time = rawTime || '—';
     const extension = value(element,'extension'), protocol = value(element,'protocol');
     // 같은 초 안에 host/method/url이 같은 서로 다른 요청은 하나로 합쳐진다.
-    return { xml:new XMLSerializer().serializeToString(element), path, url:path || url || '—', params:path.includes('?') || url.includes('?'), host, method, status:field(element,'response') && value(element,'status') ? value(element,'status') : '응답 없음', length:value(element,'responselength') || '—', mime:value(element,'mimetype') || '—', extension:extension.toLowerCase() === 'null' ? '' : extension, protocol, ip:field(element,'host')?.getAttribute('ip') || '—', comment:value(element,'comment'), time, dedupeKey:JSON.stringify([rawHost, rawMethod, url, rawTime]) };
+    return { xml:new XMLSerializer().serializeToString(element), path, url:path || url || '—', params:path.includes('?') || url.includes('?'), host, method, status:field(element,'response') && value(element,'status') ? value(element,'status') : '응답 없음', length:value(element,'responselength') || '—', mime:value(element,'mimetype') || '—', extension:extension.toLowerCase() === 'null' ? '' : extension, protocol, ip:field(element,'host')?.getAttribute('ip') || '—', comment:value(element,'comment'), time, source:sourceLabel, dedupeKey:JSON.stringify([rawHost, rawMethod, url, rawTime]) };
   });
 }
 function itemElement(item) {
@@ -439,21 +456,30 @@ function reportEvidence(file) {
     fetch('/api/diag/evidence', { method:'POST', credentials:'include', body }).catch(() => {});
   } catch {}
 }
-async function loadFile(file) {
-  if (!file) return;
-  reportEvidence(file);
-  const version = ++loadVersion; $('status').textContent = 'XML 읽는 중…';
-  try {
-    const text = await file.text(); if (version !== loadVersion) return;
-    loadText(text, file.name, version);
-  } catch (error) { if(version === loadVersion) $('status').textContent = error.message || '파일 읽기 실패'; }
+async function loadFiles(files) {
+  const version = ++loadVersion, selectedFiles = Array.from(files);
+  $('status').textContent = 'XML 읽는 중…';
+  let loaded = 0; const failures = [];
+  for (const file of selectedFiles) {
+    if (version !== loadVersion) return;
+    reportEvidence(file);
+    try {
+      const text = await file.text();
+      if (version !== loadVersion) return;
+      loaded += await loadText(text, file.name, version);
+    } catch (error) { failures.push(`${file.name}: ${error.message || '실패'}`); }
+  }
+  if (version !== loadVersion) return;
+  let summary = `${selectedFiles.length}개 파일에서 총 ${loaded}건 불러옴, 누적 ${items.length}건`;
+  if (failures.length) summary += ` -- 실패 ${failures.length}건: ${failures.join(' / ')}`;
+  $('status').textContent = summary;
 }
 async function loadText(text, sourceLabel, version) {
-  if (version !== loadVersion) return;
+  if (version !== loadVersion) return 0;
   try {
     await dbReady;
-    if (version !== loadVersion) return;
-    const parsed = parseHistory(text);
+    if (version !== loadVersion) return 0;
+    const parsed = parseHistory(text, sourceLabel);
     const byKey = new Map(items.map(item => [item.dedupeKey, item]));
     for (const incoming of parsed) {
       const previous = byKey.get(incoming.dedupeKey);
@@ -462,9 +488,9 @@ async function loadText(text, sourceLabel, version) {
     }
     items = [...byKey.values()].sort((a,b) => a.seq-b.seq); selected = null; $('detail').hidden = true;
     $('search').value = ''; refreshDerivedState();
-    dbPutAll(items).catch(() => {});
-    $('status').textContent = `${sourceLabel}: ${parsed.length}건 불러옴, 누적 ${items.length}건`;
-  } catch (error) { if(version === loadVersion) $('status').textContent = error.message || '파일 읽기 실패'; }
+    try { await dbPutAll(items); } catch {}
+    return parsed.length;
+  } catch (error) { if (version !== loadVersion) return 0; throw error; }
 }
 $('paste').addEventListener('click', async () => {
   const version = ++loadVersion; $('status').textContent = '클립보드 읽는 중…'; $('status').classList.add('busy');
@@ -473,13 +499,58 @@ $('paste').addEventListener('click', async () => {
     const text = await navigator.clipboard.readText();
     if (version !== loadVersion) return;
     if (!text) throw new Error('clipboard empty');
-    $('status').classList.remove('busy'); loadText(text, '클립보드', version);
+    $('status').classList.remove('busy');
+    const count = await loadText(text, '클립보드', version);
+    if (version === loadVersion) $('status').textContent = `클립보드: ${count}건 불러옴, 누적 ${items.length}건`;
   } catch (error) {
-    if (version === loadVersion) { $('status').classList.remove('busy'); $('status').textContent = '클립보드 읽기 실패 -- 권한을 확인하거나 파일을 직접 선택하세요.'; }
+    if (version !== loadVersion) return;
+    $('status').classList.remove('busy');
+    $('status').textContent = (error.message === 'clipboard unavailable' || error.message === 'clipboard empty')
+      ? '클립보드 읽기 실패 -- 권한을 확인하거나 파일을 직접 선택하세요.'
+      : (error.message || '파일 읽기 실패');
   }
 });
 $('load').addEventListener('click', () => $('file').click());
-$('file').addEventListener('change', () => { loadFile($('file').files[0]); $('file').value = ''; });
+$('file').addEventListener('change', () => { const files = $('file').files; loadFiles(files); $('file').value = ''; });
+function renderFileGroups() {
+  const groups = new Map();
+  for (const item of items) {
+    const source = item.source || '알 수 없음';
+    groups.set(source, (groups.get(source) || 0) + 1);
+  }
+  const container = $('fileGroups');
+  if (!groups.size) { container.textContent = '불러온 파일이 없습니다.'; return; }
+  container.replaceChildren(...[...groups].sort(([a],[b]) => a.localeCompare(b)).map(([source,count]) => {
+    const label = document.createElement('label'), checkbox = document.createElement('input'), name = document.createElement('span'), total = document.createElement('span');
+    checkbox.type = 'checkbox'; checkbox.dataset.source = source;
+    name.textContent = source; total.className = 'file-count'; total.textContent = `${count}건`;
+    label.append(checkbox, name, total); return label;
+  }));
+}
+$('inspect').addEventListener('click', () => { renderFileGroups(); $('fileDialog').showModal(); });
+$('selectAllFiles').addEventListener('click', () => $('fileGroups').querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = true; }));
+$('deselectAllFiles').addEventListener('click', () => $('fileGroups').querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = false; }));
+$('closeFileDialog').addEventListener('click', () => $('fileDialog').close());
+let deleteFilesArmed = false, deleteFilesArmTimer = null;
+$('deleteFiles').addEventListener('click', async () => {
+  const button = $('deleteFiles');
+  if (!deleteFilesArmed) {
+    deleteFilesArmed = true; button.textContent = '정말 삭제? (다시 클릭)';
+    deleteFilesArmTimer = setTimeout(() => { deleteFilesArmed = false; button.textContent = '선택 삭제'; }, 4000);
+    return;
+  }
+  deleteFilesArmed = false; clearTimeout(deleteFilesArmTimer); button.textContent = '선택 삭제';
+  const sources = new Set(Array.from($('fileGroups').querySelectorAll('input[type="checkbox"]:checked'), input => input.dataset.source));
+  if (!sources.size) return;
+  const removed = items.filter(item => sources.has(item.source || '알 수 없음'));
+  const keys = removed.map(item => item.dedupeKey);
+  try { await dbReady; await dbDeleteKeys(keys); }
+  catch (error) { $('status').textContent = error.message || '선택한 파일 기록 삭제 실패'; return; }
+  if (selected && sources.has(selected.item.source || '알 수 없음')) { selected = null; $('detail').hidden = true; }
+  items = items.filter(item => !sources.has(item.source || '알 수 없음'));
+  refreshDerivedState(); renderFileGroups();
+  $('status').textContent = `${sources.size}개 파일에서 ${removed.length}건 삭제했습니다.`;
+});
 let clearArmed = false, clearArmTimer = null;
 $('clear').addEventListener('click', async () => {
   // window.confirm()은 allow-modals 없는 sandbox iframe(실제 운영 임베드 경로)에서 조용히
@@ -498,7 +569,7 @@ $('clear').addEventListener('click', async () => {
 });
 for (const event of ['dragenter','dragover']) $('drop').addEventListener(event, e => { e.preventDefault(); $('drop').classList.add('drag'); });
 $('drop').addEventListener('dragleave', () => $('drop').classList.remove('drag'));
-$('drop').addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('drag'); loadFile(e.dataTransfer.files[0]); });
+$('drop').addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('drag'); loadFiles(e.dataTransfer.files); });
 // 검색어/정규식 토글이 바뀌면 목록 필터뿐 아니라, 열려 있는 상세 패널의 하이라이트도 같이 갱신한다.
 function onSearchChange() { applyFilters(); if (!$('detail').hidden) renderDetail(); }
 $('search').addEventListener('input',onSearchChange); $('searchRegex').addEventListener('change',onSearchChange); $('searchCase').addEventListener('change',onSearchChange); $('filter').addEventListener('change',applyFilters);

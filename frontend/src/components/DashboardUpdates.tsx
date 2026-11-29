@@ -17,6 +17,8 @@ const updates: UpdateGroup[] = [
       'Nuclei/Burp/sqlmap/ffuf/hashcat/curl/PowerShell 등 치트시트 커맨드 옵션 다수 보강, 기술스택 지문 항목 확대',
       'Burp History 뷰어 레이아웃 밀도 개선(불필요한 여백 축소) 및 브라우저 저장소 기반 기록 누적 저장 추가 — 새로고침·재방문해도 기록 유지, 전체 삭제 버튼 추가',
       'Burp History 뷰어를 실제 Burp Suite UI에 맞춰 재구성 — 다크 테마, Params/Extension/Title/Notes/TLS/IP/Cookies 등 컬럼 확충, 정렬·컬럼너비 조절, Pretty/Raw/Hex/Render 보기, MIME·확장자·상태 필터 추가(Listener port 등 Save items XML에 없는 값은 표시하지 않음)',
+      '진단 도구 페이지 상단 여백 축소, Burp History 뷰어 화이트 테마로 재변경',
+      'Burp History 뷰어에 다중 파일 불러오기, 불러온 파일별 조회·선택 삭제 팝업 추가, 여러 파일 중 일부 파싱 실패 시 어느 파일인지 표시',
     ],
   },
   {
