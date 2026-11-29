@@ -71,8 +71,8 @@ class BurpHistoryParser {
     if (path.isBlank() && !url.isBlank()) path = url.replaceFirst("^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*", "");
     if (path.isBlank() && !url.isBlank()) path = "/";
     String host = v.getOrDefault("host", ""), method = v.getOrDefault("method", "");
-    String key = java.util.Arrays.asList(host, method, url, v.getOrDefault("time", "")).toString();
     BurpHistoryBodyStore.Body req = body.get("request"), resp = body.get("response");
+    String key = (req != null ? req.ref() : "") + "|" + (resp != null ? resp.ref() : "");
     String status = body.containsKey("response") && !v.getOrDefault("status", "").isBlank() ? v.get("status") : null;
     return new Parsed(key, host, method.isBlank()?"GET":method, url, path, path.contains("?") || url.contains("?"), status,
         number(v.get("responselength")), v.get("mimetype"), nullIfNullExtension(v.get("extension")), v.get("protocol"),

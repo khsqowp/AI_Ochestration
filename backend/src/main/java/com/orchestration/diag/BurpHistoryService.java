@@ -11,6 +11,7 @@ import java.util.HexFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.*;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -93,7 +94,7 @@ class BurpHistoryService {
     catch (IOException | UncheckedIOException e) { log.warn("burp_history_upload_delete_failed source={}", id, e); }
   }
   Page<BurpHistoryItem> search(UUID user, int page, int size, String host, String method, String status, String mime,
-      String extension, String protocol, UUID sourceId, String q, String sort) {
+      String extension, String protocol, UUID sourceId, String q, boolean regex, String sort) {
     Map<String,String> allowed = Map.ofEntries(Map.entry("host","host"), Map.entry("method","method"), Map.entry("url","url"),
         Map.entry("path","path"), Map.entry("status","statusCode"), Map.entry("statusCode","statusCode"),
         Map.entry("mime","mimeType"), Map.entry("mimeType","mimeType"), Map.entry("extension","extension"),
@@ -110,10 +111,17 @@ class BurpHistoryService {
       exact(p,root,cb,"host",host); exact(p,root,cb,"method",method); exact(p,root,cb,"statusCode",status);
       exact(p,root,cb,"mimeType",mime); exact(p,root,cb,"extension",extension); exact(p,root,cb,"protocol",protocol);
       if (sourceId != null) p.add(cb.equal(root.get("sourceId"),sourceId));
-      if (q != null && !q.isBlank()) { String like="%"+q.toLowerCase(Locale.ROOT)+"%"; p.add(cb.or(cb.like(cb.lower(root.get("host")),like),cb.like(cb.lower(root.get("url")),like),cb.like(cb.lower(root.get("path")),like),cb.like(cb.lower(root.get("comment")),like))); }
+      if (q != null && !q.isBlank()) {
+        if (regex) { String pattern=q.toLowerCase(Locale.ROOT); p.add(cb.or(cb.isTrue(cb.function("regexp_like", Boolean.class, cb.lower(root.get("host")), cb.literal(pattern))),
+            cb.isTrue(cb.function("regexp_like", Boolean.class, cb.lower(root.get("url")), cb.literal(pattern))),
+            cb.isTrue(cb.function("regexp_like", Boolean.class, cb.lower(root.get("path")), cb.literal(pattern))),
+            cb.isTrue(cb.function("regexp_like", Boolean.class, cb.lower(root.get("comment")), cb.literal(pattern))))); }
+        else { String like="%"+q.toLowerCase(Locale.ROOT)+"%"; p.add(cb.or(cb.like(cb.lower(root.get("host")),like),cb.like(cb.lower(root.get("url")),like),cb.like(cb.lower(root.get("path")),like),cb.like(cb.lower(root.get("comment")),like))); }
+      }
       return cb.and(p.toArray(Predicate[]::new));
     };
-    return items.findAll(spec, PageRequest.of(Math.max(0,page),Math.max(1,Math.min(size,500)),order));
+    try { return items.findAll(spec, PageRequest.of(Math.max(0,page),Math.max(1,Math.min(size,500)),order)); }
+    catch (DataAccessException error) { if (regex) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"정규식이 올바르지 않습니다.",error); throw error; }
   }
   BurpHistoryItem item(UUID id, UUID user) { return items.findByIdAndUploadedByUserId(id,user).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)); }
   Path bodyPath(String hash) {

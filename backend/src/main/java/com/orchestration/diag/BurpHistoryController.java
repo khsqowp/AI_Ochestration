@@ -95,9 +95,9 @@ class BurpHistoryController {
   @GetMapping("/items") Page<ItemResponse> items(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="200") int size,
       @RequestParam(required=false) String host,@RequestParam(required=false) String method,@RequestParam(required=false) String status,
       @RequestParam(required=false) String mime,@RequestParam(required=false) String extension,@RequestParam(required=false) String protocol,
-      @RequestParam(required=false) UUID sourceId,@RequestParam(required=false) String q,@RequestParam(required=false) String sort,
+      @RequestParam(required=false) UUID sourceId,@RequestParam(required=false) String q,@RequestParam(defaultValue="false") boolean regex,@RequestParam(required=false) String sort,
       @AuthenticationPrincipal AuthService.UserProfile principal,@CookieValue(value=COOKIE,required=false) String token) {
-    return service.search(authorized(principal,token),page,size,host,method,status,mime,extension,protocol,sourceId,q,sort).map(ItemResponse::from);
+    return service.search(authorized(principal,token),page,size,host,method,status,mime,extension,protocol,sourceId,q,regex,sort).map(ItemResponse::from);
   }
   @GetMapping("/items/{id}/request") ResponseEntity<InputStreamResource> request(@PathVariable UUID id,@AuthenticationPrincipal AuthService.UserProfile principal,
       @CookieValue(value=COOKIE,required=false) String token) throws IOException { return body(id,authorized(principal,token),true); }

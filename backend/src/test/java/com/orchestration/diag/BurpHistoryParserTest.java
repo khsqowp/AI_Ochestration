@@ -36,4 +36,20 @@ class BurpHistoryParserTest {
         .parse(xml,new BurpHistorySource("xxe.xml","0".repeat(64),Files.size(xml),UUID.randomUUID())));
     assertTrue(saved.stream().noneMatch(item->"SHOULD_NOT_APPEAR".equals(item.getHost())));
   }
+  @Test void dedupeKeyUsesBothBodyHashes() throws Exception {
+    List<BurpHistoryItem> saved=new ArrayList<>();
+    BurpHistoryParser parser=new BurpHistoryParser(new BurpHistoryBodyStore(new FileProperties(temp.toString(),"",1)),saved::addAll);
+    Path xml=temp.resolve("dedupe.xml");
+    Files.writeString(xml,"<items>"
+        + item("request-a","response-a") + item("request-a","response-a")
+        + item("request-b","response-a") + item("request-a","response-b") + "</items>");
+    parser.parse(xml,new BurpHistorySource("dedupe.xml","0".repeat(64),Files.size(xml),UUID.randomUUID()));
+    assertEquals(saved.get(0).getDedupeKey(),saved.get(1).getDedupeKey());
+    assertNotEquals(saved.get(0).getDedupeKey(),saved.get(2).getDedupeKey());
+    assertNotEquals(saved.get(0).getDedupeKey(),saved.get(3).getDedupeKey());
+    assertEquals(129,saved.get(0).getDedupeKey().length());
+  }
+  private static String item(String request,String response) {
+    return "<item><request>"+request+"</request><response>"+response+"</response></item>";
+  }
 }
