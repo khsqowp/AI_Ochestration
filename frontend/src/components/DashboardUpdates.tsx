@@ -15,6 +15,7 @@ const updates: UpdateGroup[] = [
       '클릭재킹 PoC를 실제 오버레이/드래그/더블클릭 템플릿으로 재구성, OAuth redirect_uri·CORS·파일 업로드 점검 항목 추가',
       'JWT 위조 도구에 jku/x5u, embedded jwk 공격 시나리오 추가, SAML 분석기에 서명 제거·XML 주석 변형 추가',
       'Nuclei/Burp/sqlmap/ffuf/hashcat/curl/PowerShell 등 치트시트 커맨드 옵션 다수 보강, 기술스택 지문 항목 확대',
+      'Burp History 뷰어 레이아웃 밀도 개선(불필요한 여백 축소) 및 브라우저 저장소 기반 기록 누적 저장 추가 — 새로고침·재방문해도 기록 유지, 전체 삭제 버튼 추가',
     ],
   },
   {

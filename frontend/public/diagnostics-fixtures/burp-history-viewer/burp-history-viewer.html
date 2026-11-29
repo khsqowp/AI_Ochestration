@@ -70,9 +70,17 @@
     tbody tr.selected:hover { background: #e5defa; }
   }
 
-html.embedded main { height: 100dvh; min-height: 0; padding: 8px; overflow: hidden; }
+html.embedded main { height: 100dvh; min-height: 0; padding: 4px; overflow: hidden; }
 html.embedded main > h1, html.embedded main > h1 + p { display: none; }
-html.embedded main > .panel { margin-top: 6px; padding: 10px; min-height: 0; }
+html.embedded main > .panel { margin-top: 3px; padding: 6px 8px; min-height: 0; }
+html.embedded .controls { margin-top: 6px; }
+html.embedded #drop { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+html.embedded #drop p { margin: 0; }
+html.embedded button, html.embedded select { padding: 6px 10px; }
+html.embedded table { font-size: 12px; }
+html.embedded th, html.embedded td { padding: 4px 7px; }
+html.embedded #summary { margin: 3px 0 7px; }
+html.embedded h2 { margin: 0 0 4px; }
 
 .history-workspace { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
 .history-workspace:has(#detail[hidden]) > .panel:first-child { grid-column: 1 / -1; }
@@ -84,7 +92,7 @@ html.embedded main > .panel { margin-top: 6px; padding: 10px; min-height: 0; }
   #vresize::after { content: ''; width: 34px; height: 3px; border-radius: 999px; background: #dcd8e5; }
   #vresize:hover, #vresize:focus-visible { background: #dcd8e5; outline: 2px solid rgba(118,103,220,.38); outline-offset: 1px; }
 html.embedded #drop { flex: 0 0 auto; }
-html.embedded #drop p { margin: 4px 0; }
+html.embedded #drop p { margin: 0; }
 html.embedded .history-paths { flex: 0 0 auto; max-height: 150px; overflow: auto; }
 html.embedded .history-paths h2, html.embedded .history-paths p { margin: 0 0 4px; }
 html.embedded .history-paths .controls { margin: 4px 0; }
@@ -94,8 +102,8 @@ html.embedded .history-paths pre { min-height: 35px; max-height: 70px; }
   .history-workspace:has(#detail:not([hidden])) { grid-template-rows: repeat(2,minmax(0,1fr)); }
 }
 </style></head><body onload="if(window.self!==window.top||new URLSearchParams(location.search).has('embedded'))document.documentElement.classList.add('embedded')"><main>
-<h1>Burp History 뷰어</h1><p>Burp Suite의 HTTP history XML을 요청 한 줄씩 살펴보고 요청·응답 원문과 경로 목록을 확인한다. 분석은 브라우저 안에서만 일어난다(새로고침하면 비워짐) -- 이 HTML 파일 하나로 인터넷 없는 PC에서도 동작한다. 단, 파일을 불러오면 원본이 증거 기록용으로 서버에 전송된다(오프라인에서는 전송이 실패해도 조회에는 영향 없음).</p>
-<section class="panel" id="drop"><button id="load" type="button">파일 불러오기</button> <button id="paste" type="button">클립보드 붙여넣기</button><input type="file" id="file" accept=".xml,application/xml,text/xml" hidden><p>Proxy &gt; HTTP history에서 우클릭 &gt; Save items로 저장한 XML을 선택하거나 여기에 끌어 놓으세요.</p><span id="status" role="status" aria-live="polite"></span></section>
+<h1>Burp History 뷰어</h1><p>Burp Suite의 HTTP history XML을 요청 한 줄씩 살펴보고 요청·응답 원문과 경로 목록을 확인한다. 분석은 브라우저 안에서만 일어나며, 불러온 기록은 이 브라우저에 계속 쌓입니다(새로고침해도 유지, 다른 기기·브라우저와는 공유되지 않음). -- 이 HTML 파일 하나로 인터넷 없는 PC에서도 동작한다. 단, 파일을 불러오면 원본이 증거 기록용으로 서버에 전송된다(오프라인에서는 전송이 실패해도 조회에는 영향 없음).</p>
+<section class="panel" id="drop"><button id="load" type="button">파일 불러오기</button> <button id="paste" type="button">클립보드 붙여넣기</button><button id="clear" type="button">전체 삭제</button><input type="file" id="file" accept=".xml,application/xml,text/xml" hidden><p>Proxy &gt; HTTP history에서 우클릭 &gt; Save items로 저장한 XML을 선택하거나 여기에 끌어 놓으세요.</p><span id="status" role="status" aria-live="polite"></span></section>
 <div class="history-workspace"><section class="panel"><h2>HTTP History</h2><p id="summary">XML 파일을 불러오세요.</p><div class="controls"><label>키워드 검색 <input id="search" type="search" placeholder="요청+응답 본문(헤더+바디) 전체에서 검색"></label><label class="sync"><input type="checkbox" id="searchRegex">정규식</label><label>상태 <select id="filter"><option value="">전체</option></select></label></div><p class="warn" id="searchError" role="alert"></p><div class="table-wrap"><table><thead><tr><th scope="col">#</th><th scope="col">Host</th><th scope="col">Method</th><th scope="col">URL</th><th scope="col">Status</th><th scope="col">Length</th><th scope="col">MIME type</th><th scope="col">Time</th></tr></thead><tbody id="rows"></tbody></table></div><div class="controls"><button id="prev" disabled>이전</button><span id="page" role="status"></span><button id="next" disabled>다음</button></div></section>
 <section class="panel" id="detail" hidden><h2 id="selection"></h2><div class="result-grid"><div class="bc-pane"><div class="bc-pane-head"><label>Request <select id="requestMode"><option>Raw</option><option>Pretty</option></select></label></div><pre class="bc-pane-body" id="request"></pre></div><div class="bc-pane"><div class="bc-pane-head"><label>Response <select id="responseMode"><option>Raw</option><option>Pretty</option></select></label></div><pre class="bc-pane-body" id="response"></pre></div></div></section></div>
 <div id="vresize" role="separator" aria-orientation="horizontal" aria-label="영역 크기 조절" tabindex="0"></div><section class="panel history-paths"><h2>중복 제거 URL 경로 목록</h2><p>쿼리스트링·프래그먼트·맨 앞 슬래시를 제거하고 정렬한다. 루트 경로는 목록에서 제외한다. 필터와 관계없이 전체 히스토리를 사용한다.</p><div class="controls"><button id="copy" disabled>클립보드 복사</button><button id="download" disabled>txt로 다운로드</button></div><pre class="bc-pane-body" id="paths"></pre></section>
@@ -162,8 +170,53 @@ const $ = id => document.getElementById(id);
 function normalizePath(raw) { return raw.split('?')[0].split('#')[0].replace(/^\/+/, ''); }
 const field = (item, name) => Array.from(item.children).find(el => el.tagName === name);
 const value = (item, name) => field(item, name)?.textContent?.trim() || '';
-let items = [], filtered = [], paths = [], page = 0, selected = null, loadVersion = 0;
-const PAGE_SIZE = 200;
+let items = [], filtered = [], paths = [], page = 0, selected = null, loadVersion = 0, seqCounter = 0;
+const PAGE_SIZE = 200, DB_NAME = 'burp-history-viewer', DB_STORE = 'history-items';
+let dbReady = Promise.resolve();
+dbReady = restoreFromDb();
+function openDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
+    let request;
+    try { request = indexedDB.open(DB_NAME, 1); } catch (error) { reject(error); return; }
+    request.onupgradeneeded = () => request.result.createObjectStore(DB_STORE, { keyPath:'dedupeKey' });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('IndexedDB open failed'));
+  });
+}
+async function dbGetAll() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).getAll();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('IndexedDB read failed'));
+  });
+}
+async function dbPutAll(records) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, 'readwrite'), store = tx.objectStore(DB_STORE);
+    for (const item of records) {
+      const record = { ...item }; delete record._el; delete record.searchText;
+      store.put(record);
+    }
+    tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('IndexedDB write failed'));
+  });
+}
+async function dbClear() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, 'readwrite'); tx.objectStore(DB_STORE).clear();
+    tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('IndexedDB clear failed'));
+  });
+}
+async function restoreFromDb() {
+  try {
+    items = (await dbGetAll()).sort((a,b) => a.seq-b.seq);
+    seqCounter = items.reduce((max, item) => Math.max(max, item.seq || 0), 0);
+    refreshDerivedState();
+  } catch {}
+}
 function urlPath(url) {
   // Preserve percent escapes and dot segments; URL() would normalize those paths.
   return url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '') || '/';
@@ -172,10 +225,17 @@ function parseHistory(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   if (doc.querySelector('parsererror')) throw new Error('XML 파싱 실패 -- Save items XML 파일인지 확인하세요.');
   if (doc.documentElement.tagName !== 'items') throw new Error('Burp items XML 파일이 아닙니다.');
-  return Array.from(doc.getElementsByTagName('item')).map((element, index) => {
+  return Array.from(doc.getElementsByTagName('item')).map(element => {
     const url = value(element, 'url'), path = value(element, 'path') || (url ? urlPath(url) : '');
-    return { element, number:index+1, path, url:path || url || '—', host:value(element,'host') || '—', method:value(element,'method') || 'GET', status:field(element,'response') && value(element,'status') ? value(element,'status') : '응답 없음', length:value(element,'responselength') || '—', mime:value(element,'mimetype') || '—', time:value(element,'time') || '—' };
+    const rawHost = value(element,'host'), rawMethod = value(element,'method'), rawTime = value(element,'time');
+    const host = rawHost || '—', method = rawMethod || 'GET', time = rawTime || '—';
+    // 같은 초 안에 host/method/url이 같은 서로 다른 요청은 하나로 합쳐진다.
+    return { xml:new XMLSerializer().serializeToString(element), path, url:path || url || '—', host, method, status:field(element,'response') && value(element,'status') ? value(element,'status') : '응답 없음', length:value(element,'responselength') || '—', mime:value(element,'mimetype') || '—', time, dedupeKey:JSON.stringify([rawHost, rawMethod, url, rawTime]) };
   });
+}
+function itemElement(item) {
+  if (!item._el) item._el = new DOMParser().parseFromString(item.xml, 'application/xml').documentElement;
+  return item._el;
 }
 function decodeMessage(element, name) {
   const el = field(element, name);
@@ -189,7 +249,7 @@ function decodeMessage(element, name) {
 }
 // 검색은 요청+응답 raw 텍스트(헤더+바디) 전체를 대상으로 한다 -- item마다 1회만 디코딩해 캐시한다.
 function getItemSearchText(item) {
-  if (!item.searchText) item.searchText = decodeMessage(item.element,'request').text + '\n' + decodeMessage(item.element,'response').text;
+  if (!item.searchText) item.searchText = decodeMessage(itemElement(item),'request').text + '\n' + decodeMessage(itemElement(item),'response').text;
   return item.searchText;
 }
 function buildMatcher(query, useRegex) {
@@ -233,21 +293,22 @@ function renderDetail() {
 }
 function selectItem(item) {
   // Retain only the current decoded messages, rather than caching all bodies.
-  selected = { item, messages:{ request:decodeMessage(item.element,'request'), response:decodeMessage(item.element,'response') } };
-  $('selection').textContent = `#${item.number} ${item.method} ${item.url}`;
+  selected = { item, messages:{ request:decodeMessage(itemElement(item),'request'), response:decodeMessage(itemElement(item),'response') } };
+  $('selection').textContent = `${item.method} ${item.url}`;
   $('requestMode').value = 'Raw'; $('responseMode').value = 'Raw';
   $('detail').hidden = false; renderDetail(); renderRows();
 }
 function renderRows() {
   const fragment = document.createDocumentFragment();
-  for (const item of filtered.slice(page*PAGE_SIZE, (page+1)*PAGE_SIZE)) {
+  for (const [index, item] of filtered.slice(page*PAGE_SIZE, (page+1)*PAGE_SIZE).entries()) {
     const row = document.createElement('tr');
     if (selected?.item === item) row.className = 'selected';
-    for (const [index, text] of [item.number,item.host,item.method,item.url,item.status,item.length,item.mime,item.time].entries()) {
+    const displayNumber = page*PAGE_SIZE + index + 1;
+    for (const [index, text] of [displayNumber,item.host,item.method,item.url,item.status,item.length,item.mime,item.time].entries()) {
       const cell = document.createElement('td');
       if (index === 0) {
         const button = document.createElement('button'); button.className = 'row-open'; button.textContent = String(text);
-        button.setAttribute('aria-label', `요청 ${item.number} 상세 보기`); cell.append(button);
+        button.setAttribute('aria-label', `요청 ${displayNumber} 상세 보기`); cell.append(button);
       } else cell.textContent = String(text);
       row.append(cell);
     }
@@ -272,9 +333,23 @@ function applyFilters() {
   });
   page = 0; renderRows();
 }
+function refreshDerivedState() {
+  paths = [...new Set(items.map(item => normalizePath(item.path)).filter(Boolean))].sort((a,b) => {
+    // Python sorted() compares Unicode code points, including supplementary characters.
+    const x = Array.from(a, c => c.codePointAt(0)), y = Array.from(b, c => c.codePointAt(0));
+    for (let i=0;i<Math.min(x.length,y.length);i++) if(x[i]!==y[i]) return x[i]-y[i];
+    return x.length-y.length;
+  });
+  const counts = new Map(); for (const item of items) counts.set(item.status,(counts.get(item.status)||0)+1);
+  $('summary').textContent = items.length ? `총 요청 ${items.length}개 · 고유 경로 ${paths.length}개 · 상태: ${Array.from(counts,([code,count]) => `${code} ${count}개`).join(', ') || '없음'}` : 'XML 파일을 불러오세요.';
+  $('filter').replaceChildren(new Option('전체','')); for (const code of [...counts.keys()].sort()) $('filter').add(new Option(code,code));
+  $('paths').textContent = paths.join('\n');
+  $('copy').disabled = $('download').disabled = paths.length === 0;
+  applyFilters();
+}
 // 증거 기록용 fire-and-forget 전송 -- 뷰어 자체 동작(파싱/표시)과 완전히 분리되어 있어 실패해도
 // (오프라인 사용, 아직 엔드포인트가 없는 경우, 네트워크 오류 등) 사용자에게 에러를 보이지 않고 조용히 무시한다.
-// 조회 API는 없다 -- 이 뷰어는 과거 업로드를 다시 불러오지 않고 항상 새로고침 시 비워진다.
+// 로컬 IndexedDB에 불러온 요청을 누적해 저장하며 조회 API는 사용하지 않는다.
 function reportEvidence(file) {
   try {
     const body = new FormData();
@@ -292,23 +367,22 @@ async function loadFile(file) {
     loadText(text, file.name, version);
   } catch (error) { if(version === loadVersion) $('status').textContent = error.message || '파일 읽기 실패'; }
 }
-function loadText(text, sourceLabel, version) {
+async function loadText(text, sourceLabel, version) {
   if (version !== loadVersion) return;
   try {
+    await dbReady;
+    if (version !== loadVersion) return;
     const parsed = parseHistory(text);
-    items = parsed; selected = null; $('detail').hidden = true;
-    paths = [...new Set(items.map(item => normalizePath(item.path)).filter(Boolean))].sort((a,b) => {
-      // Python sorted() compares Unicode code points, including supplementary characters.
-      const x = Array.from(a, c => c.codePointAt(0)), y = Array.from(b, c => c.codePointAt(0));
-      for (let i=0;i<Math.min(x.length,y.length);i++) if(x[i]!==y[i]) return x[i]-y[i];
-      return x.length-y.length;
-    });
-    const counts = new Map(); for (const item of items) counts.set(item.status,(counts.get(item.status)||0)+1);
-    $('summary').textContent = `총 요청 ${items.length}개 · 고유 경로 ${paths.length}개 · 상태: ${Array.from(counts,([code,count]) => `${code} ${count}개`).join(', ') || '없음'}`;
-    $('filter').replaceChildren(new Option('전체','')); for (const code of [...counts.keys()].sort()) $('filter').add(new Option(code,code));
-    $('search').value = ''; $('paths').textContent = paths.join('\n');
-    $('copy').disabled = $('download').disabled = paths.length === 0;
-    applyFilters(); $('status').textContent = `${sourceLabel} 불러오기 완료`;
+    const byKey = new Map(items.map(item => [item.dedupeKey, item]));
+    for (const incoming of parsed) {
+      const previous = byKey.get(incoming.dedupeKey);
+      if (previous) Object.assign(previous, incoming, { seq:previous.seq, _el:undefined, searchText:undefined });
+      else { incoming.seq = ++seqCounter; byKey.set(incoming.dedupeKey, incoming); }
+    }
+    items = [...byKey.values()].sort((a,b) => a.seq-b.seq); selected = null; $('detail').hidden = true;
+    $('search').value = ''; refreshDerivedState();
+    dbPutAll(items).catch(() => {});
+    $('status').textContent = `${sourceLabel}: ${parsed.length}건 불러옴, 누적 ${items.length}건`;
   } catch (error) { if(version === loadVersion) $('status').textContent = error.message || '파일 읽기 실패'; }
 }
 $('paste').addEventListener('click', async () => {
@@ -325,6 +399,14 @@ $('paste').addEventListener('click', async () => {
 });
 $('load').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', () => { loadFile($('file').files[0]); $('file').value = ''; });
+$('clear').addEventListener('click', async () => {
+  if (!window.confirm('저장된 모든 기록을 삭제합니다. 되돌릴 수 없습니다. 계속할까요?')) return;
+  await dbReady;
+  try { await dbClear(); } catch {}
+  items = []; seqCounter = 0; selected = null; $('detail').hidden = true; $('search').value = ''; $('filter').value = '';
+  refreshDerivedState(); $('request').textContent = ''; $('response').textContent = ''; $('selection').textContent = '';
+  $('status').textContent = '현재 기록을 삭제했습니다.';
+});
 for (const event of ['dragenter','dragover']) $('drop').addEventListener(event, e => { e.preventDefault(); $('drop').classList.add('drag'); });
 $('drop').addEventListener('dragleave', () => $('drop').classList.remove('drag'));
 $('drop').addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('drag'); loadFile(e.dataTransfer.files[0]); });
