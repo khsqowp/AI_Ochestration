@@ -49,6 +49,18 @@ class BurpHistoryParserTest {
     assertNotEquals(saved.get(0).getDedupeKey(),saved.get(3).getDedupeKey());
     assertEquals(129,saved.get(0).getDedupeKey().length());
   }
+  @Test void capturesOnlyOneHundredThousandDecodedCharactersAndExcludesInvalidUtf8() throws Exception {
+    List<BurpHistoryItem> saved=new ArrayList<>();
+    BurpHistoryParser parser=new BurpHistoryParser(new BurpHistoryBodyStore(new FileProperties(temp.toString(),"",1)),saved::addAll);
+    String text=Base64.getEncoder().encodeToString("x".repeat(100_003).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    String invalid=Base64.getEncoder().encodeToString(new byte[]{(byte)0xc3,0x28});
+    Path xml=temp.resolve("text.xml");
+    Files.writeString(xml,"<items><item><request base64=\"true\">"+text+"</request></item><item><response base64=\"true\">"+invalid+"</response></item></items>");
+    parser.parse(xml,new BurpHistorySource("text.xml","0".repeat(64),Files.size(xml),UUID.randomUUID()));
+    assertEquals(100_000,saved.get(0).getBodyText().length());
+    assertEquals("",saved.get(1).getBodyText());
+    assertEquals(2,saved.get(1).getResponseSize());
+  }
   private static String item(String request,String response) {
     return "<item><request>"+request+"</request><response>"+response+"</response></item>";
   }

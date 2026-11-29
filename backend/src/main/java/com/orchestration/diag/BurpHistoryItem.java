@@ -31,16 +31,23 @@ class BurpHistoryItem {
   @Column(name = "response_body_ref", length = 80) private String responseBodyRef;
   @Column(name = "request_size") private Long requestSize;
   @Column(name = "response_size") private Long responseSize;
+  @Column(name = "body_text", columnDefinition = "MEDIUMTEXT") private String bodyText;
   @Column(name = "uploaded_by_user_id", nullable = false, columnDefinition = "BINARY(16)") private UUID uploadedByUserId;
   protected BurpHistoryItem() {}
   BurpHistoryItem(UUID sourceId, UUID userId, String key, String host, String method, String url, String path,
       boolean params, String status, Long responseLength, String mime, String extension, String protocol,
       String ip, String comment, String capturedAt, String requestRef, String responseRef, Long requestSize, Long responseSize) {
+    this(sourceId,userId,key,host,method,url,path,params,status,responseLength,mime,extension,protocol,ip,comment,capturedAt,
+        requestRef,responseRef,requestSize,responseSize,null);
+  }
+  BurpHistoryItem(UUID sourceId, UUID userId, String key, String host, String method, String url, String path,
+      boolean params, String status, Long responseLength, String mime, String extension, String protocol,
+      String ip, String comment, String capturedAt, String requestRef, String responseRef, Long requestSize, Long responseSize, String bodyText) {
     id = UUID.randomUUID(); this.sourceId = sourceId; uploadedByUserId = userId; dedupeKey = key; this.host = host;
     this.method = method; this.url = url; this.path = path; hasParams = params; statusCode = status;
     this.responseLength = responseLength; mimeType = mime; this.extension = extension; this.protocol = protocol;
     this.ip = ip; this.comment = comment; this.capturedAt = capturedAt; requestBodyRef = requestRef;
-    responseBodyRef = responseRef; this.requestSize = requestSize; this.responseSize = responseSize;
+    responseBodyRef = responseRef; this.requestSize = requestSize; this.responseSize = responseSize; this.bodyText = bodyText;
   }
   UUID getId() { return id; }
   String getDedupeKey() { return dedupeKey; }
@@ -49,7 +56,7 @@ class BurpHistoryItem {
     hasParams=value.hasParams; statusCode=value.statusCode; responseLength=value.responseLength; mimeType=value.mimeType;
     extension=value.extension; protocol=value.protocol; ip=value.ip; comment=value.comment; capturedAt=value.capturedAt;
     requestBodyRef=value.requestBodyRef; responseBodyRef=value.responseBodyRef; requestSize=value.requestSize;
-    responseSize=value.responseSize; uploadedByUserId=value.uploadedByUserId;
+    responseSize=value.responseSize; bodyText=value.bodyText; uploadedByUserId=value.uploadedByUserId;
   }
   UUID getSourceId() { return sourceId; }
   String getRequestBodyRef() { return requestBodyRef; }
@@ -70,4 +77,5 @@ class BurpHistoryItem {
   String getCapturedAt() { return capturedAt; }
   Long getRequestSize() { return requestSize; }
   Long getResponseSize() { return responseSize; }
+  String getBodyText() { return bodyText; }
 }

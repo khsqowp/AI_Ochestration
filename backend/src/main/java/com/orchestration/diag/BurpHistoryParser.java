@@ -82,7 +82,12 @@ class BurpHistoryParser {
     return new BurpHistoryItem(s.getId(), s.getUploadedByUserId(), limit(p.key,512), limit(p.host,255), limit(p.method,16), p.url,
         p.path, p.params, limit(p.status,10), p.responseLength, limit(p.mime,255), limit(p.extension,32), limit(p.protocol,16),
         limit(p.ip,64), limit(p.comment,500), limit(p.time,64), p.request == null ? null : p.request.ref(),
-        p.response == null ? null : p.response.ref(), p.request == null ? null : p.request.size(), p.response == null ? null : p.response.size());
+        p.response == null ? null : p.response.ref(), p.request == null ? null : p.request.size(), p.response == null ? null : p.response.size(),
+        joinText(p.request, p.response));
+  }
+  private static String joinText(BurpHistoryBodyStore.Body request, BurpHistoryBodyStore.Body response) {
+    String left=request==null?"":request.text(), right=response==null?"":response.text();
+    if(left.isEmpty()) return right; if(right.isEmpty()) return left; return left+"\n"+right;
   }
   private static Long number(String s) { try { return s == null || s.isBlank() ? null : Long.parseLong(s.trim()); } catch (NumberFormatException e) { return null; } }
   private static String nullIfNullExtension(String s) { return "null".equalsIgnoreCase(s) ? "" : s; }

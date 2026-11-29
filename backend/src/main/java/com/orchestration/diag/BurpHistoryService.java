@@ -95,6 +95,10 @@ class BurpHistoryService {
   }
   Page<BurpHistoryItem> search(UUID user, int page, int size, String host, String method, String status, String mime,
       String extension, String protocol, UUID sourceId, String q, boolean regex, String sort) {
+    return search(user,page,size,host,method,status,mime,extension,protocol,sourceId,q,null,regex,sort);
+  }
+  Page<BurpHistoryItem> search(UUID user, int page, int size, String host, String method, String status, String mime,
+      String extension, String protocol, UUID sourceId, String q, String bodyQ, boolean regex, String sort) {
     Map<String,String> allowed = Map.ofEntries(Map.entry("host","host"), Map.entry("method","method"), Map.entry("url","url"),
         Map.entry("path","path"), Map.entry("status","statusCode"), Map.entry("statusCode","statusCode"),
         Map.entry("mime","mimeType"), Map.entry("mimeType","mimeType"), Map.entry("extension","extension"),
@@ -106,8 +110,12 @@ class BurpHistoryService {
     if (parts.length != 2 || !allowed.containsKey(parts[0]) || !(parts[1].equalsIgnoreCase("asc") || parts[1].equalsIgnoreCase("desc")))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"정렬 조건이 올바르지 않습니다.");
     Sort order = Sort.by(Sort.Direction.fromString(parts[1]),allowed.get(parts[0]));
+    List<UUID> bodyMatchIds = bodyQ == null || bodyQ.isBlank() ? null : items.findIdsByBodyText(user.toString(),bodyQ.trim()).stream().map(bytes -> {
+      java.nio.ByteBuffer b=java.nio.ByteBuffer.wrap(bytes); return new UUID(b.getLong(),b.getLong());
+    }).toList();
     Specification<BurpHistoryItem> spec = (root, query, cb) -> {
       List<Predicate> p = new ArrayList<>(); p.add(cb.equal(root.get("uploadedByUserId"),user));
+      if(bodyMatchIds != null) { if(bodyMatchIds.isEmpty()) p.add(cb.disjunction()); else p.add(root.get("id").in(bodyMatchIds)); }
       exact(p,root,cb,"host",host); exact(p,root,cb,"method",method); exact(p,root,cb,"statusCode",status);
       exact(p,root,cb,"mimeType",mime); exact(p,root,cb,"extension",extension); exact(p,root,cb,"protocol",protocol);
       if (sourceId != null) p.add(cb.equal(root.get("sourceId"),sourceId));

@@ -3,8 +3,12 @@ package com.orchestration.diag;
 import java.util.*;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 interface BurpHistoryItemRepository extends JpaRepository<BurpHistoryItem, UUID>, JpaSpecificationExecutor<BurpHistoryItem> {
   Optional<BurpHistoryItem> findByIdAndUploadedByUserId(UUID id, UUID userId);
   List<BurpHistoryItem> findByUploadedByUserIdAndDedupeKeyIn(UUID userId, Collection<String> dedupeKeys);
+  @Query(value = "SELECT id FROM burp_history_item WHERE uploaded_by_user_id = UUID_TO_BIN(:user) AND MATCH(body_text) AGAINST (:query IN NATURAL LANGUAGE MODE)", nativeQuery = true)
+  List<byte[]> findIdsByBodyText(@Param("user") String user, @Param("query") String query);
 }
