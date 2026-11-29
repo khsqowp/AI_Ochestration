@@ -124,10 +124,11 @@ html.embedded .history-paths pre { min-height: 35px; max-height: 70px; }
   #hresize2 { display: none; }
 }
 </style></head><body onload="if(window.self!==window.top||new URLSearchParams(location.search).has('embedded'))document.documentElement.classList.add('embedded')"><main>
-<h1>Burp History 뷰어</h1><p>Burp Suite의 HTTP history XML을 요청 한 줄씩 살펴보고 요청·응답 원문과 경로 목록을 확인한다. 분석은 브라우저 안에서만 일어나며, 불러온 기록은 이 브라우저에 계속 쌓입니다(새로고침해도 유지, 다른 기기·브라우저와는 공유되지 않음). -- 이 HTML 파일 하나로 인터넷 없는 PC에서도 동작한다. 단, 파일을 불러오면 원본이 증거 기록용으로 서버에 전송된다(오프라인에서는 전송이 실패해도 조회에는 영향 없음).</p>
+<h1>Burp History 뷰어</h1><p>Burp Suite의 HTTP history XML을 요청 한 줄씩 살펴보고 요청·응답 원문과 경로 목록을 확인한다. 로컬 모드는 브라우저 안에서 분석하고 이 브라우저에 기록을 보관한다. 이 HTML 파일 하나로 인터넷 없는 PC에서도 동작한다. 단, 파일을 불러오면 원본이 증거 기록용으로 서버에 전송된다(오프라인에서는 전송이 실패해도 조회에는 영향 없음).</p>
 <section class="panel" id="drop"><button id="load" type="button">파일 불러오기</button> <button id="paste" type="button">클립보드 붙여넣기</button><button id="clear" type="button">전체 삭제</button><button id="inspect" type="button">조회</button><input type="file" id="file" accept=".xml,application/xml,text/xml" multiple hidden><p>Proxy &gt; HTTP history에서 우클릭 &gt; Save items로 저장한 XML을 선택하거나 여기에 끌어 놓으세요.</p><span id="status" role="status" aria-live="polite"></span></section>
-<dialog id="fileDialog" aria-labelledby="fileDialogTitle"><h2 id="fileDialogTitle">불러온 파일 관리</h2><div class="dialog-actions"><button id="selectAllFiles" type="button">전체 선택</button><button id="deselectAllFiles" type="button">전체 해제</button></div><div id="fileGroups"></div><div class="dialog-actions"><button id="deleteFiles" type="button">선택 삭제</button><button id="closeFileDialog" type="button">닫기</button></div></dialog>
-<div class="history-workspace"><section class="panel"><h2>HTTP History</h2><p id="summary">XML 파일을 불러오세요.</p><div class="controls"><label>키워드 검색 <input id="search" type="search" placeholder="요청+응답 본문(헤더+바디) 전체에서 검색"></label><label class="sync"><input type="checkbox" id="searchRegex">정규식</label><label class="sync"><input type="checkbox" id="searchCase">대소문자 구분</label><label>상태 <select id="filter"><option value="">전체</option></select></label><details class="filter-settings"><summary>필터 설정</summary><div class="filter-options" id="mimeFilters"></div><label>확장자 숨기기 <input id="hiddenExtensions" type="text" placeholder="css,js,gif,jpg,png,svg,woff,woff2"></label><div class="filter-options" id="statusCategories"><label><input type="checkbox" value="2" checked>2xx</label><label><input type="checkbox" value="3" checked>3xx</label><label><input type="checkbox" value="4" checked>4xx</label><label><input type="checkbox" value="5" checked>5xx</label><label><input type="checkbox" value="none" checked>응답없음</label></div></details></div><p class="warn" id="searchError" role="alert"></p><div class="table-wrap"><table><thead><tr><th scope="col" class="unsortable">#</th><th scope="col">Host</th><th scope="col">Method</th><th scope="col">URL</th><th scope="col">Params</th><th scope="col">Status</th><th scope="col">Length</th><th scope="col">MIME type</th><th scope="col">Extension</th><th scope="col">Title</th><th scope="col">Notes</th><th scope="col">TLS</th><th scope="col">IP</th><th scope="col">Cookies</th><th scope="col">Time</th></tr></thead><tbody id="rows"></tbody></table></div><div class="controls"><button id="prev" disabled>이전</button><span id="page" role="status"></span><button id="next" disabled>다음</button></div></section>
+<div class="panel"><label><input type="radio" name="historyMode" id="modeLocal" checked> 로컬(이 브라우저만)</label> <label><input type="radio" name="historyMode" id="modeServer"> 서버(이 계정, 어디서든)</label></div>
+<dialog id="fileDialog" aria-labelledby="fileDialogTitle"><h2 id="fileDialogTitle">불러온 파일 관리</h2><div class="dialog-actions"><button id="selectAllFiles" type="button">전체 선택</button><button id="deselectAllFiles" type="button">전체 해제</button></div><div id="fileGroups"></div><div id="serverSources" hidden></div><div class="dialog-actions"><button id="deleteFiles" type="button">선택 삭제</button><button id="closeFileDialog" type="button">닫기</button></div></dialog>
+<div class="history-workspace"><section class="panel"><h2>HTTP History</h2><p id="summary">XML 파일을 불러오세요.</p><div id="localControls" class="controls"><label>키워드 검색 <input id="search" type="search" placeholder="요청+응답 본문(헤더+바디) 전체에서 검색"></label><label class="sync"><input type="checkbox" id="searchRegex">정규식</label><label class="sync"><input type="checkbox" id="searchCase">대소문자 구분</label><label>상태 <select id="filter"><option value="">전체</option></select></label><details class="filter-settings"><summary>필터 설정</summary><div class="filter-options" id="mimeFilters"></div><label>확장자 숨기기 <input id="hiddenExtensions" type="text" placeholder="css,js,gif,jpg,png,svg,woff,woff2"></label><div class="filter-options" id="statusCategories"><label><input type="checkbox" value="2" checked>2xx</label><label><input type="checkbox" value="3" checked>3xx</label><label><input type="checkbox" value="4" checked>4xx</label><label><input type="checkbox" value="5" checked>5xx</label><label><input type="checkbox" value="none" checked>응답없음</label></div></details></div><div id="serverControls" class="controls" hidden><label>검색 <input id="serverQ" type="search" placeholder="검색"></label><label>Host <input id="serverHost" type="search"></label><label>Method <input id="serverMethod" type="search"></label><label>Status <input id="serverStatus" type="search"></label><label>MIME <input id="serverMime" type="search"></label><label>Extension <input id="serverExtension" type="search"></label><label>Protocol <input id="serverProtocol" type="search"></label><label>페이지 크기 <select id="serverSize"><option>50</option><option selected>200</option><option>500</option></select></label></div><p class="warn" id="searchError" role="alert"></p><div class="table-wrap"><table><thead><tr><th scope="col" class="unsortable">#</th><th scope="col">Host</th><th scope="col">Method</th><th scope="col">URL</th><th scope="col">Params</th><th scope="col">Status</th><th scope="col">Length</th><th scope="col">MIME type</th><th scope="col">Extension</th><th scope="col">Title</th><th scope="col">Notes</th><th scope="col">TLS</th><th scope="col">IP</th><th scope="col">Cookies</th><th scope="col">Time</th></tr></thead><tbody id="rows"></tbody></table></div><div class="controls"><button id="prev" disabled>이전</button><span id="page" role="status"></span><button id="next" disabled>다음</button></div></section>
 <div id="hresize2" role="separator" aria-orientation="horizontal" aria-label="목록·상세 영역 크기 조절" tabindex="0"></div>
 <section class="panel" id="detail" hidden><h2 id="selection"></h2><div class="result-grid"><div class="bc-pane"><div class="bc-pane-head"><label>Request <select id="requestMode"><option>Pretty</option><option>Raw</option><option>Hex</option></select></label></div><pre class="bc-pane-body" id="request"></pre></div><div class="bc-pane"><div class="bc-pane-head"><label>Response <select id="responseMode"><option>Pretty</option><option>Raw</option><option>Hex</option><option>Render</option></select></label></div><pre class="bc-pane-body" id="response"></pre><iframe id="responseFrame" sandbox="" hidden title="HTML 응답 미리보기"></iframe></div></div></section></div>
 <div id="vresize" role="separator" aria-orientation="horizontal" aria-label="영역 크기 조절" tabindex="0"></div><section class="panel history-paths"><h2>중복 제거 URL 경로 목록</h2><p>쿼리스트링·프래그먼트·맨 앞 슬래시를 제거하고 정렬한다. 루트 경로는 목록에서 제외한다. 필터와 관계없이 전체 히스토리를 사용한다.</p><div class="controls"><button id="copy" disabled>클립보드 복사</button><button id="download" disabled>txt로 다운로드</button></div><pre class="bc-pane-body" id="paths"></pre></section>
@@ -382,6 +383,7 @@ function compareItems(a, b) {
   return String(av || '').localeCompare(String(bv || '')) * sortDirection;
 }
 function renderRows() {
+  if (serverMode) { renderServerRows(); return; }
   document.querySelectorAll('thead th').forEach((th, index) => {
     th.setAttribute('aria-sort', sortColumn && sortableColumns[index] === sortColumn ? (sortDirection === 1 ? 'ascending' : 'descending') : 'none');
   });
@@ -492,7 +494,47 @@ async function loadText(text, sourceLabel, version) {
     return parsed.length;
   } catch (error) { if (version !== loadVersion) return 0; throw error; }
 }
+ let serverMode=false, serverItems=[], serverPage=0, serverTotal=0, serverPages=0, serverSize=200, serverSort='host', serverDirection='asc';
+const serverSources=new Map(), serverPollers=new Map();
+function serverError(response) { return response.status===401?'로그인이 필요합니다.':response.status===403?'접근 권한이 없습니다.':`서버 요청 실패 (${response.status})`; }
+async function serverFetch(url, options={}) { const response=await fetch(url,{credentials:'include',...options}); if(!response.ok) throw new Error(serverError(response)); return response; }
+async function loadServerItems() {
+  const params=new URLSearchParams({page:String(serverPage),size:String(serverSize),sort:`${serverSort},${serverDirection}`});
+  for(const [key,id] of [['q','serverQ'],['host','serverHost'],['method','serverMethod'],['status','serverStatus'],['mime','serverMime'],['extension','serverExtension'],['protocol','serverProtocol']]) if($(id).value.trim()) params.set(key,$(id).value.trim());
+  $('status').classList.add('busy');
+  try { const data=await (await serverFetch(`/api/diag/burp-history/items?${params}`)).json(); serverItems=data.content.map((item,index)=>({...item,params:item.hasParams,status:item.statusCode==null?'응답 없음':String(item.statusCode),length:item.responseLength??'—',mime:item.mimeType||'—',time:item.capturedAt||'—',comment:item.comment||'',url:item.url||item.path||'—',protocol:item.protocol||'',extension:item.extension||'',_serverId:item.id,_number:serverPage*serverSize+index+1})); serverTotal=data.totalElements; serverPages=data.totalPages; renderServerRows(); $('summary').textContent=`서버 기록 ${serverTotal}건`; $('status').textContent=''; }
+  catch(error) {$('status').textContent=error.message;}
+  finally {$('status').classList.remove('busy');}
+}
+function renderServerRows() {
+ const serverColumns=['','host','method','url','hasParams','statusCode','responseLength','mimeType','extension','','comment','protocol','ip','','capturedAt']; document.querySelectorAll('thead th').forEach((th,index)=>th.setAttribute('aria-sort',serverSort===serverColumns[index]?(serverDirection==='asc'?'ascending':'descending'):'none'));
+ const fragment=document.createDocumentFragment();
+ for(const item of serverItems){const row=document.createElement('tr'); if(selected?.item?._serverId===item._serverId)row.className='selected';
+ const values=[item._number,item.host,item.method,item.url,item.params?'✓':'',item.status,item.length,item.mime,item.extension,'',item.comment,item.protocol.toLowerCase()==='https'?'✓':'',item.ip||'','',item.time];
+ values.forEach((value,index)=>{const cell=document.createElement('td'); if(index===0){const button=document.createElement('button');button.className='row-open';button.textContent=String(value);button.setAttribute('aria-label',`요청 ${value} 상세 보기`);cell.append(button);}else cell.textContent=String(value??'');row.append(cell);});
+ row.addEventListener('click',()=>selectServerItem(item)); fragment.append(row); }
+ $('rows').replaceChildren(fragment); $('page').textContent=`검색 결과 ${serverTotal}개 · ${serverPages?serverPage+1:0}/${serverPages} 페이지`; $('prev').disabled=serverPage===0; $('next').disabled=serverPage+1>=serverPages;
+}
+async function selectServerItem(item) {
+ selected={item,messages:{request:{text:'요청 없음',bytes:null,displayOnly:true},response:{text:'응답 없음',bytes:null,displayOnly:true}}};
+ $('selection').textContent=`${item.method} ${item.url}`; $('requestMode').value='Pretty';$('responseMode').value='Pretty';$('detail').hidden=false;renderRows();$('request').textContent='불러오는 중…';$('response').textContent='불러오는 중…';
+ const current=selected;
+ for(const name of ['request','response']) try {const response=await fetch(`/api/diag/burp-history/items/${encodeURIComponent(item._serverId)}/${name}`,{credentials:'include'}); if(response.status===404)continue; if(!response.ok)throw new Error(serverError(response)); const bytes=new Uint8Array(await response.arrayBuffer()); let message; try{message={text:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes),bytes};}catch{message={text:`바이너리 데이터(${bytes.length}바이트, 표시 안 함)`,bytes,displayOnly:true};} current.messages[name]=message;} catch(error){current.messages[name]={text:error.message,bytes:null,displayOnly:true};}
+ if(selected===current)renderDetail();
+}
+async function uploadToServer(files) {
+ for(const file of Array.from(files)){try{$('status').textContent=`서버 업로드 중: ${file.name}`;const body=new FormData();body.append('file',file,file.name);const result=await(await serverFetch('/api/diag/burp-history/sources',{method:'POST',body})).json();serverSources.set(result.id,{id:result.id,originalFilename:file.name,status:result.status});if(result.status==='PARSING')pollServerSource(result.id); }catch(error){$('status').textContent=error.message;return;}}
+ await refreshServerSources(); await loadServerItems();
+}
+function pollServerSource(id){if(serverPollers.has(id))return;const timer=setInterval(async()=>{try{const source=await(await serverFetch(`/api/diag/burp-history/sources/${encodeURIComponent(id)}`)).json();serverSources.set(id,source);if(source.status!=='PARSING'){clearInterval(timer);serverPollers.delete(id);refreshServerSources();loadServerItems();}}catch(error){clearInterval(timer);serverPollers.delete(id);$('status').textContent=error.message;}},2500);serverPollers.set(id,timer);}
+async function refreshServerSources(){try{const sources=await(await serverFetch('/api/diag/burp-history/sources')).json();sources.forEach(source=>{serverSources.set(source.id,source);if(source.status==='PARSING')pollServerSource(source.id);});const box=$('serverSources');box.hidden=false;box.replaceChildren(...(sources.length?sources.map(source=>{const row=document.createElement('p'),del=document.createElement('button');row.textContent=`${source.originalFilename} · ${source.status==='PARSING'?'⟳ ':''}${source.status} · ${source.itemCount||0}건 · ${source.uploadedAt||''} `;del.textContent='삭제';let armed=false;del.addEventListener('click',async()=>{if(!armed){armed=true;del.textContent='다시 눌러 삭제';setTimeout(()=>{armed=false;del.textContent='삭제';},4000);return;}try{await serverFetch(`/api/diag/burp-history/sources/${encodeURIComponent(source.id)}`,{method:'DELETE'});clearInterval(serverPollers.get(source.id));serverPollers.delete(source.id);await refreshServerSources();await loadServerItems();}catch(error){$('status').textContent=error.message;}});row.append(del);return row;}):[Object.assign(document.createElement('p'),{textContent:'서버에 저장된 파일이 없습니다.'})]));}catch(error){$('status').textContent=error.message;}}
+function setHistoryMode(server){serverMode=server;$('modeLocal').checked=!server;$('modeServer').checked=server;$('localControls').hidden=server;$('serverControls').hidden=!server;$('paste').hidden=server;$('clear').hidden=server;$('inspect').textContent=server?'소스 조회':'조회';$('fileGroups').hidden=server;$('serverSources').hidden=!server;$('selectAllFiles').hidden=server;$('deselectAllFiles').hidden=server;$('deleteFiles').hidden=server;$('searchError').textContent='';if(server){serverPage=0;refreshServerSources();loadServerItems();}else{selected=null;$('detail').hidden=true;refreshDerivedState();}}
+$('modeLocal').addEventListener('change',()=>setHistoryMode(false));$('modeServer').addEventListener('change',()=>setHistoryMode(true));
+for(const id of ['serverQ','serverHost','serverMethod','serverStatus','serverMime','serverExtension','serverProtocol'])$(id).addEventListener('input',()=>{serverPage=0;clearTimeout(window.serverSearchTimer);window.serverSearchTimer=setTimeout(loadServerItems,250);});
+$('serverSize').addEventListener('change',()=>{serverSize=Number($('serverSize').value);serverPage=0;loadServerItems();});
+
 $('paste').addEventListener('click', async () => {
+  if (serverMode) { $('status').textContent = '서버 모드에서는 XML 파일 업로드를 사용하세요.'; return; }
   const version = ++loadVersion; $('status').textContent = '클립보드 읽는 중…'; $('status').classList.add('busy');
   try {
     if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') throw new Error('clipboard unavailable');
@@ -511,7 +553,7 @@ $('paste').addEventListener('click', async () => {
   }
 });
 $('load').addEventListener('click', () => $('file').click());
-$('file').addEventListener('change', () => { const files = $('file').files; loadFiles(files); $('file').value = ''; });
+$('file').addEventListener('change', () => { const files = $('file').files; serverMode ? uploadToServer(files) : loadFiles(files); $('file').value = ''; });
 function renderFileGroups() {
   const groups = new Map();
   for (const item of items) {
@@ -527,7 +569,7 @@ function renderFileGroups() {
     label.append(checkbox, name, total); return label;
   }));
 }
-$('inspect').addEventListener('click', () => { renderFileGroups(); $('fileDialog').showModal(); });
+$('inspect').addEventListener('click', () => { if(serverMode){refreshServerSources();$('fileDialog').showModal();}else{renderFileGroups();$('fileDialog').showModal();} });
 $('selectAllFiles').addEventListener('click', () => $('fileGroups').querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = true; }));
 $('deselectAllFiles').addEventListener('click', () => $('fileGroups').querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = false; }));
 $('closeFileDialog').addEventListener('click', () => $('fileDialog').close());
@@ -569,15 +611,16 @@ $('clear').addEventListener('click', async () => {
 });
 for (const event of ['dragenter','dragover']) $('drop').addEventListener(event, e => { e.preventDefault(); $('drop').classList.add('drag'); });
 $('drop').addEventListener('dragleave', () => $('drop').classList.remove('drag'));
-$('drop').addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('drag'); loadFiles(e.dataTransfer.files); });
+$('drop').addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('drag'); serverMode ? uploadToServer(e.dataTransfer.files) : loadFiles(e.dataTransfer.files); });
 // 검색어/정규식 토글이 바뀌면 목록 필터뿐 아니라, 열려 있는 상세 패널의 하이라이트도 같이 갱신한다.
-function onSearchChange() { applyFilters(); if (!$('detail').hidden) renderDetail(); }
+function onSearchChange() { if (serverMode) { serverPage=0; loadServerItems(); } else { applyFilters(); if (!$('detail').hidden) renderDetail(); } }
 $('search').addEventListener('input',onSearchChange); $('searchRegex').addEventListener('change',onSearchChange); $('searchCase').addEventListener('change',onSearchChange); $('filter').addEventListener('change',applyFilters);
 $('mimeFilters').addEventListener('change',applyFilters); $('statusCategories').addEventListener('change',applyFilters); $('hiddenExtensions').addEventListener('input',applyFilters);
-$('prev').addEventListener('click', () => { page--; renderRows(); }); $('next').addEventListener('click', () => { page++; renderRows(); });
+$('prev').addEventListener('click', () => { if(serverMode) serverPage--; else page--; renderRows(); }); $('next').addEventListener('click', () => { if(serverMode) serverPage++; else page++; renderRows(); });
 document.querySelectorAll('thead th').forEach((th, index) => {
   const column = sortableColumns[index];
   if (column) th.addEventListener('click', () => {
+    if (serverMode) { const fields={host:'host',method:'method',url:'url',params:'hasParams',status:'statusCode',length:'responseLength',mime:'mimeType',extension:'extension',comment:'comment',tls:'protocol',ip:'ip',time:'capturedAt'}; if (!fields[column]) return; const next=fields[column]; serverDirection=serverSort===next&&serverDirection==='asc'?'desc':'asc'; serverSort=next; serverPage=0; loadServerItems(); return; }
     if (sortColumn === column) sortDirection *= -1; else { sortColumn = column; sortDirection = 1; }
     page = 0; renderRows();
   });

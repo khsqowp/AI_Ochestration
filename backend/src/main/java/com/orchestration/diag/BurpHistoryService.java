@@ -64,7 +64,10 @@ class BurpHistoryService {
     Map<String,String> allowed = Map.ofEntries(Map.entry("host","host"), Map.entry("method","method"), Map.entry("url","url"),
         Map.entry("path","path"), Map.entry("status","statusCode"), Map.entry("statusCode","statusCode"),
         Map.entry("mime","mimeType"), Map.entry("mimeType","mimeType"), Map.entry("extension","extension"),
-        Map.entry("protocol","protocol"), Map.entry("capturedAt","capturedAt"));
+        Map.entry("protocol","protocol"), Map.entry("capturedAt","capturedAt"),
+        // 프론트엔드 서버 모드가 Params/Length/Notes/IP 컬럼 헤더 클릭 시 보내는 정렬 키.
+        Map.entry("hasParams","hasParams"), Map.entry("responseLength","responseLength"),
+        Map.entry("comment","comment"), Map.entry("ip","ip"));
     String[] parts = sort == null || sort.isBlank() ? new String[]{"capturedAt","desc"} : sort.split(",",-1);
     if (parts.length != 2 || !allowed.containsKey(parts[0]) || !(parts[1].equalsIgnoreCase("asc") || parts[1].equalsIgnoreCase("desc")))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"정렬 조건이 올바르지 않습니다.");
