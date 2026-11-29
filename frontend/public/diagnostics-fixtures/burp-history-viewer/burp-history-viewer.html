@@ -523,8 +523,34 @@ async function selectServerItem(item) {
  if(selected===current)renderDetail();
 }
 async function uploadToServer(files) {
- for(const file of Array.from(files)){try{$('status').textContent=`서버 업로드 중: ${file.name}`;const body=new FormData();body.append('file',file,file.name);const result=await(await serverFetch('/api/diag/burp-history/sources',{method:'POST',body})).json();serverSources.set(result.id,{id:result.id,originalFilename:file.name,status:result.status});if(result.status==='PARSING')pollServerSource(result.id); }catch(error){$('status').textContent=error.message;return;}}
+ const CHUNK_SIZE=80_000_000, failures=[];
+ for(const file of Array.from(files)){
+  try{
+   let result;
+   if(file.size<=CHUNK_SIZE){
+    $('status').textContent=`서버 업로드 중: ${file.name}`;
+    const body=new FormData();body.append('file',file,file.name);
+    result=await(await serverFetch('/api/diag/burp-history/sources',{method:'POST',body})).json();
+   }else{
+    const upload=await(await serverFetch('/api/diag/burp-history/uploads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,totalSize:file.size})})).json();
+    const chunkCount=Math.ceil(file.size/CHUNK_SIZE);
+    for(let index=0;index<chunkCount;index++){
+     $('status').textContent=`서버 업로드 중: ${file.name} (청크 ${index+1}/${chunkCount})`;
+     const start=index*CHUNK_SIZE, chunk=file.slice(start,Math.min(start+CHUNK_SIZE,file.size));
+     let sent=false,lastError;
+     for(let attempt=0;attempt<3&&!sent;attempt++){
+      try{await serverFetch(`/api/diag/burp-history/uploads/${encodeURIComponent(upload.id)}/chunks/${index}`,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:chunk});sent=true;}
+      catch(error){lastError=error;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,500));}
+     }
+     if(!sent)throw lastError;
+    }
+    result=await(await serverFetch(`/api/diag/burp-history/uploads/${encodeURIComponent(upload.id)}/complete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chunkCount})})).json();
+   }
+   serverSources.set(result.id,{id:result.id,originalFilename:file.name,status:result.status});if(result.status==='PARSING')pollServerSource(result.id);
+  }catch(error){failures.push(`${file.name}: ${error.message||'실패'}`);}
+ }
  await refreshServerSources(); await loadServerItems();
+ if(failures.length)$('status').textContent=`업로드 실패 ${failures.length}건: ${failures.join(' / ')}`;
 }
 function pollServerSource(id){if(serverPollers.has(id))return;const timer=setInterval(async()=>{try{const source=await(await serverFetch(`/api/diag/burp-history/sources/${encodeURIComponent(id)}`)).json();serverSources.set(id,source);if(source.status!=='PARSING'){clearInterval(timer);serverPollers.delete(id);refreshServerSources();loadServerItems();}}catch(error){clearInterval(timer);serverPollers.delete(id);$('status').textContent=error.message;}},2500);serverPollers.set(id,timer);}
 async function refreshServerSources(){try{const sources=await(await serverFetch('/api/diag/burp-history/sources')).json();sources.forEach(source=>{serverSources.set(source.id,source);if(source.status==='PARSING')pollServerSource(source.id);});const box=$('serverSources');box.hidden=false;box.replaceChildren(...(sources.length?sources.map(source=>{const row=document.createElement('p'),del=document.createElement('button');row.textContent=`${source.originalFilename} · ${source.status==='PARSING'?'⟳ ':''}${source.status} · ${source.itemCount||0}건 · ${source.uploadedAt||''} `;del.textContent='삭제';let armed=false;del.addEventListener('click',async()=>{if(!armed){armed=true;del.textContent='다시 눌러 삭제';setTimeout(()=>{armed=false;del.textContent='삭제';},4000);return;}try{await serverFetch(`/api/diag/burp-history/sources/${encodeURIComponent(source.id)}`,{method:'DELETE'});clearInterval(serverPollers.get(source.id));serverPollers.delete(source.id);await refreshServerSources();await loadServerItems();}catch(error){$('status').textContent=error.message;}});row.append(del);return row;}):[Object.assign(document.createElement('p'),{textContent:'서버에 저장된 파일이 없습니다.'})]));}catch(error){$('status').textContent=error.message;}}
