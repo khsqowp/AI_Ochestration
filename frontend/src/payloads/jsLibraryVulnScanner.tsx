@@ -17,7 +17,7 @@ function scan(input: string): string[] {
   const add = (name: string, version: string) => { const key = name.toLowerCase().replace(/\.min$/, '').replace(/\.js$/, ''); candidates.set(`${key}@${version}`, `${key}@${version}`) }
   for (const m of input.matchAll(/\b([\w.-]+)@([0-9]+\.[0-9]+\.[0-9]+)\b/g)) add(m[1], m[2])
   for (const m of input.matchAll(/(?:^|[\s/])([\w.-]+?)[-_.]v?([0-9]+\.[0-9]+\.[0-9]+)(?:\.min)?\.js\b/gi)) add(m[1], m[2])
-  for (const m of input.matchAll(/(?:\/\*!?\s*|\*\s*)(jQuery|jquery-ui|lodash|Handlebars|Moment(?:\.js)?|Bootstrap|AngularJS|Prototype(?:\.js)?|SheetJS)[^\n]*?v?([0-9]+\.[0-9]+\.[0-9]+)/gi)) add(m[1], m[2])
+  for (const m of input.matchAll(/(?:\/\*!?\s*|\*\s*)(jQuery|jquery-ui|lodash|Handlebars|Moment(?:\.js)?|Bootstrap|AngularJS)[^\n]*?v?([0-9]+\.[0-9]+\.[0-9]+)/gi)) add(m[1], m[2])
   return [...candidates.values()].map(value => {
     const [name, version] = value.split('@'); const matches = DB.filter(item => item.library === name && compare(version, item.fixed) < 0)
     if ((name === 'angularjs' || name === 'angular') && version.split('.')[0] === '1') return `${value}: AngularJS 1.x EOL · 유지보수 종료, 알려진 sandbox 우회 취약점 계열 존재`

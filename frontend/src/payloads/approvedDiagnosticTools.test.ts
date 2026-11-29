@@ -44,6 +44,23 @@ describe('approved diagnostic tools', () => {
     expect(findings.every(item => item.confidence === '약한 단서')).toBe(true)
   })
 
+  it('recognizes the added framework, proxy and cloud header clues', () => {
+    const findings = classifyStackHeaders([
+      'Set-Cookie: csrftoken=redacted',
+      'Set-Cookie: _app_session=redacted',
+      'Set-Cookie: wp-settings-1=redacted',
+      'Server: Apache Tomcat',
+      'Via: 1.1 varnish',
+      'X-Powered-By: Next.js',
+      'X-Amzn-Trace-Id: Root=1-test',
+      'Server: gunicorn',
+    ].join('\n'))
+    expect(findings.map(item => item.product)).toEqual(expect.arrayContaining([
+      'Django', 'Rails', 'WordPress', 'Apache Tomcat', 'Varnish', 'Next.js / Vercel',
+      'AWS Application Load Balancer', 'Werkzeug / Gunicorn',
+    ]))
+  })
+
   it('covers DNS delegation and DNSSEC checks without zone transfer', () => {
     expect(DNS_DELEGATION_CHECKS.length).toBeGreaterThanOrEqual(8)
     expect(DNS_DELEGATION_CHECKS.map(item => item.command).join('\n')).toMatch(/\+trace/)

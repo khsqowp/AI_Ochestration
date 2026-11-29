@@ -35,6 +35,7 @@ import { ReverseShellBuilder } from '../payloads/reverseShell'
 import { GitSecretsExposureBuilder } from '../payloads/gitSecretsExposure'
 import { CloudStorageCheckBuilder } from '../payloads/cloudStorageCheck'
 import { OsCommandInjectionBuilder } from '../payloads/osCommandInjection'
+import { PromptInjectionBuilder } from '../payloads/promptInjection'
 import { DnsTakeoverCheckBuilder } from '../payloads/dnsTakeoverCheck'
 import {
   CdnCacheBehaviorBuilder,
@@ -77,6 +78,7 @@ const PAYLOAD_BUILDERS: Record<string, ComponentType> = {
   'git-secrets-exposure': GitSecretsExposureBuilder,
   'cloud-storage-check': CloudStorageCheckBuilder,
   'os-command-injection': OsCommandInjectionBuilder,
+  'prompt-injection': PromptInjectionBuilder,
   'dns-takeover-check': DnsTakeoverCheckBuilder,
   'cdn-cache-behavior': CdnCacheBehaviorBuilder,
   'stack-fingerprint': StackFingerprintBuilder,
@@ -110,7 +112,7 @@ export function ToolModal({ tool, onClose, embedded }: { tool: CheatSheetTool; o
   const relatedTools = relatedIds.includes(tool.id) ? CHEATSHEET_CATEGORIES.flatMap(category => category.tools).filter(item => relatedIds.includes(item.id) && item.id !== tool.id) : []
   const confirmNavigation = (event: MouseEvent<HTMLAnchorElement>) => {
     const fields = builderRef.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-      '.decoder-input-pane textarea, .dectree-input-pane textarea, .fmt-input-pane textarea, .request-curl-input, .graphql-input, .saml-input, .js-library-vuln-input, .wsdl-input, .jwt-layout textarea, .rainbow-mode-pane textarea, .payload-builder input.payload-builder-input:not([type=number])'
+      '.decoder-input-pane textarea, .dectree-input-pane textarea, .fmt-input-pane textarea, .request-curl-input, .graphql-input, .saml-input, .js-library-vuln-input, .wsdl-input, .jwt-layout textarea, .rainbow-mode-pane textarea, .payload-builder input.payload-builder-input:not([type=number]), .prompt-injection-input'
     )
     if (fields && Array.from(fields).some(field => field.value.trim()) && !window.confirm('입력한 내용이 사라집니다. 이동할까요?')) event.preventDefault()
   }

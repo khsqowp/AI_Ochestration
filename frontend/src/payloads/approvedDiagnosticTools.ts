@@ -36,6 +36,14 @@ export const STACK_HEADER_SIGNATURES = [
   { product: 'Express session', pattern: /^set-cookie:.*\bconnect\.sid=/im, evidence: '세션 쿠키 이름' },
   { product: 'Cloudflare proxy', pattern: /^server:\s*cloudflare\b/im, evidence: 'Server 응답 헤더' },
   { product: 'Proxy hop', pattern: /^(?:via|x-cache|cf-cache-status):/im, evidence: '중계·캐시 응답 헤더' },
+  { product: 'Django', pattern: /^set-cookie:.*\b(?:csrftoken|sessionid)=/im, evidence: '세션·CSRF 쿠키 이름' },
+  { product: 'Rails', pattern: /^set-cookie:.*\b_[\w-]*session(?:_id)?=/im, evidence: '세션 쿠키 이름' },
+  { product: 'WordPress', pattern: /^set-cookie:.*\bwp-settings-\d+=/im, evidence: '설정 쿠키 이름' },
+  { product: 'Apache Tomcat', pattern: /^server:.*\bTomcat\b/im, evidence: 'Server 응답 헤더' },
+  { product: 'Varnish', pattern: /^(?:via:.*varnish|x-varnish:)/im, evidence: 'Varnish 중계 헤더' },
+  { product: 'Next.js / Vercel', pattern: /^(?:x-powered-by:\s*Next\.js|x-vercel-id:)/im, evidence: 'Next.js / Vercel 응답 헤더' },
+  { product: 'AWS Application Load Balancer', pattern: /^x-amzn-trace-id:/im, evidence: 'AWS 추적 응답 헤더' },
+  { product: 'Werkzeug / Gunicorn', pattern: /^server:.*\b(?:Werkzeug|gunicorn)\b/im, evidence: 'Server 응답 헤더' },
 ]
 
 export type StackHeaderFinding = {

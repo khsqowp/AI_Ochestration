@@ -57,7 +57,7 @@ export function ModernStackReconBuilder() {
       <div className="payload-readout-group">
         <strong className="payload-group-title">기술스택 핑거프린팅 (헤더/쿠키 시그니처)</strong>
         <Readout title="Server / X-Powered-By / Set-Cookie 헤더 확인 (HEAD)" value={`curl -sS -I --max-time 8 ${shellQuote(target)}`} wrap="anywhere" />
-        <Readout title="프레임워크별 쿠키 이름" value={'PHPSESSID → PHP\nJSESSIONID → Java\nlaravel_session → Laravel\nconnect.sid → Express'} wrap="pre" />
+        <Readout title="프레임워크별 쿠키 이름" value={'PHPSESSID → PHP\nJSESSIONID → Java\nlaravel_session → Laravel\nconnect.sid → Express\ncsrftoken / sessionid → Django\n_session_id / _<app>_session → Rails\nwp-settings-* → WordPress\n.ASPXAUTH → ASP.NET\nci_session → CodeIgniter'} wrap="pre" />
         <Note>헤더와 쿠키 이름은 단서일 뿐이며 프레임워크를 확정하지 않습니다. 프록시·커스텀 설정·쿠키명 변경으로 달라질 수 있습니다.</Note>
       </div>
 
