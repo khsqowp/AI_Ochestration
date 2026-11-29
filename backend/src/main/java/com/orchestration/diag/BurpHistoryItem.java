@@ -43,6 +43,14 @@ class BurpHistoryItem {
     responseBodyRef = responseRef; this.requestSize = requestSize; this.responseSize = responseSize;
   }
   UUID getId() { return id; }
+  String getDedupeKey() { return dedupeKey; }
+  void replaceWith(BurpHistoryItem value) {
+    sourceId=value.sourceId; dedupeKey=value.dedupeKey; host=value.host; method=value.method; url=value.url; path=value.path;
+    hasParams=value.hasParams; statusCode=value.statusCode; responseLength=value.responseLength; mimeType=value.mimeType;
+    extension=value.extension; protocol=value.protocol; ip=value.ip; comment=value.comment; capturedAt=value.capturedAt;
+    requestBodyRef=value.requestBodyRef; responseBodyRef=value.responseBodyRef; requestSize=value.requestSize;
+    responseSize=value.responseSize; uploadedByUserId=value.uploadedByUserId;
+  }
   UUID getSourceId() { return sourceId; }
   String getRequestBodyRef() { return requestBodyRef; }
   String getResponseBodyRef() { return responseBodyRef; }

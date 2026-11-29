@@ -7,6 +7,7 @@ import java.security.*;
 import java.util.*;
 import java.util.HexFormat;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.data.domain.Page;
 import org.springframework.http.*;
@@ -22,8 +23,48 @@ class BurpHistoryController {
   private final BurpHistoryService service;
   private final AuthService auth;
   private final UUID ownerId;
+  @Autowired
   BurpHistoryController(BurpHistoryService service, AuthService auth, @Value("${app.diag.evidence.owner-user-id:}") String owner) {
     this.service=service; this.auth=auth; ownerId=owner.isBlank()?null:UUID.fromString(owner);
+  }
+  @PostMapping("/uploads")
+  UploadResponse startUpload(@RequestBody StartUploadRequest request, @AuthenticationPrincipal AuthService.UserProfile principal,
+      @CookieValue(value=COOKIE,required=false) String token) throws IOException {
+    UUID user=authorized(principal,token);
+    if (request.totalSize() <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"파일 크기는 0보다 커야 합니다.");
+    BurpHistorySource source=service.createUploading(request.filename(),request.totalSize(),user);
+    Files.createDirectories(service.uploadDirectory(source.getId()));
+    return new UploadResponse(source.getId(),source.getStatus());
+  }
+  @PutMapping(value="/uploads/{id}/chunks/{index}",consumes={MediaType.APPLICATION_OCTET_STREAM_VALUE,MediaType.ALL_VALUE})
+  ChunkResponse uploadChunk(@PathVariable UUID id,@PathVariable int index,@RequestBody byte[] bytes,
+      @AuthenticationPrincipal AuthService.UserProfile principal,@CookieValue(value=COOKIE,required=false) String token) throws IOException {
+    UUID user=authorized(principal,token);
+    if(index<0 || bytes.length>90_000_000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"청크 인덱스 또는 크기가 올바르지 않습니다.");
+    service.requireUploading(id,user);
+    Path dir=service.uploadDirectory(id); Files.createDirectories(dir); Files.write(dir.resolve("chunk-"+index),bytes);
+    return new ChunkResponse(index,bytes.length);
+  }
+  @PostMapping("/uploads/{id}/complete")
+  UploadResponse completeUpload(@PathVariable UUID id,@RequestBody CompleteUploadRequest request,
+      @AuthenticationPrincipal AuthService.UserProfile principal,@CookieValue(value=COOKIE,required=false) String token) throws IOException {
+    UUID user=authorized(principal,token); service.requireUploading(id,user);
+    if(request.chunkCount()<=0 || request.chunkCount()>100_000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"청크 수가 올바르지 않습니다.");
+    Path dir=service.uploadDirectory(id);
+    for(int i=0;i<request.chunkCount();i++) if(!Files.isRegularFile(dir.resolve("chunk-"+i))) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"누락된 청크가 있습니다.");
+    Path joined=Files.createTempFile("burp-history-", ".xml");
+    try {
+      MessageDigest digest=MessageDigest.getInstance("SHA-256");
+      try(OutputStream out=new DigestOutputStream(Files.newOutputStream(joined),digest)) {
+        for(int i=0;i<request.chunkCount();i++) try(InputStream in=Files.newInputStream(dir.resolve("chunk-"+i))) { in.transferTo(out); }
+      }
+      if(Files.size(joined)!=service.source(id,user).getSizeBytes()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"업로드 크기가 선언값과 다릅니다.");
+      BurpHistorySource source=service.beginParsing(id,user,HexFormat.of().formatHex(digest.digest()));
+      service.deleteUploadDirectory(id);
+      service.parseAsync(id,joined.toString());
+      return new UploadResponse(source.getId(),source.getStatus());
+    } catch(IOException|RuntimeException failure) { Files.deleteIfExists(joined); throw failure; }
+    catch(NoSuchAlgorithmException impossible) { Files.deleteIfExists(joined); throw new IllegalStateException(impossible); }
   }
   @PostMapping(value="/sources",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
   UploadResponse upload(@RequestParam("file") MultipartFile file, @AuthenticationPrincipal AuthService.UserProfile principal,
@@ -75,6 +116,9 @@ class BurpHistoryController {
     UUID id=UUID.fromString(user.id()); if(ownerId==null||!ownerId.equals(id)) throw new ResponseStatusException(HttpStatus.FORBIDDEN); return id;
   }
   record UploadResponse(UUID id,String status) {}
+  record StartUploadRequest(String filename,long totalSize) {}
+  record ChunkResponse(int index,long size) {}
+  record CompleteUploadRequest(int chunkCount) {}
   record SourceResponse(UUID id,String originalFilename,String status,int itemCount,String errorMessage,long sizeBytes,java.time.Instant uploadedAt,java.time.Instant completedAt) {
     static SourceResponse from(BurpHistorySource s){return new SourceResponse(s.getId(),s.getOriginalFilename(),s.getStatus(),s.getItemCount(),s.getErrorMessage(),s.getSizeBytes(),s.getUploadedAt(),s.getCompletedAt());}
   }

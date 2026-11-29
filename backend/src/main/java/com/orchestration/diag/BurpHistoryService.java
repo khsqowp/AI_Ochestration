@@ -34,6 +34,23 @@ class BurpHistoryService {
     if (name.length() > 255) name = name.substring(name.length()-255);
     return sources.save(new BurpHistorySource(name, hash, size, user));
   }
+  @Transactional
+  BurpHistorySource createUploading(String filename, long size, UUID user) {
+    String name = filename == null || filename.isBlank() ? "upload.xml" : filename;
+    if (name.length() > 255) name = name.substring(name.length()-255);
+    return sources.save(BurpHistorySource.uploading(name, size, user));
+  }
+  @Transactional
+  BurpHistorySource beginParsing(UUID id, UUID user, String hash) {
+    BurpHistorySource source = source(id, user);
+    if (!"UPLOADING".equals(source.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "업로드 중인 source가 아닙니다.");
+    source.parsing(hash);
+    return sources.save(source);
+  }
+  void requireUploading(UUID id, UUID user) {
+    BurpHistorySource source = source(id, user);
+    if (!"UPLOADING".equals(source.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "업로드 중인 source가 아닙니다.");
+  }
   @Async("burpHistoryExecutor")
   public void parseAsync(UUID sourceId, String tempPath) {
     BurpHistorySource source = sources.findById(sourceId).orElse(null);
@@ -58,7 +75,23 @@ class BurpHistoryService {
   private void deleteTemp(String path) { try { Files.deleteIfExists(Path.of(path)); } catch (IOException e) { log.warn("burp_history_temp_delete_failed", e); } }
   List<BurpHistorySource> listSources(UUID user) { return sources.findByUploadedByUserIdOrderByUploadedAtDesc(user); }
   BurpHistorySource source(UUID id, UUID user) { return sources.findByIdAndUploadedByUserId(id,user).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)); }
-  @Transactional void deleteSource(UUID id, UUID user) { BurpHistorySource source = source(id,user); sources.delete(source); /* Content-addressed body files may be shared; orphan cleanup is deferred to a separate job. */ }
+  @Transactional void deleteSource(UUID id, UUID user) {
+    BurpHistorySource source = source(id,user);
+    if ("UPLOADING".equals(source.getStatus())) deleteUploadDirectory(id);
+    sources.delete(source); /* Content-addressed body files may be shared; orphan cleanup is deferred to a separate job. */
+  }
+  void cleanupExpiredUploads() {
+    for (BurpHistorySource source : sources.findByStatusAndUploadedAtBefore("UPLOADING", Instant.now().minusSeconds(6 * 60 * 60))) {
+      source.fail(0, "업로드 시간 초과로 취소됨"); sources.save(source); deleteUploadDirectory(source.getId());
+    }
+  }
+  Path uploadDirectory(UUID id) { return Path.of(files.originalsPath()).toAbsolutePath().normalize().resolve("burp-history-uploads").resolve(id.toString()); }
+  void deleteUploadDirectory(UUID id) {
+    Path dir = uploadDirectory(id);
+    try (var paths = Files.walk(dir)) { paths.sorted(Comparator.reverseOrder()).forEach(path -> { try { Files.deleteIfExists(path); } catch (IOException e) { throw new UncheckedIOException(e); } }); }
+    catch (NoSuchFileException ignored) { }
+    catch (IOException | UncheckedIOException e) { log.warn("burp_history_upload_delete_failed source={}", id, e); }
+  }
   Page<BurpHistoryItem> search(UUID user, int page, int size, String host, String method, String status, String mime,
       String extension, String protocol, UUID sourceId, String q, String sort) {
     Map<String,String> allowed = Map.ofEntries(Map.entry("host","host"), Map.entry("method","method"), Map.entry("url","url"),

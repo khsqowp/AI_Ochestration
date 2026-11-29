@@ -6,4 +6,5 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 interface BurpHistoryItemRepository extends JpaRepository<BurpHistoryItem, UUID>, JpaSpecificationExecutor<BurpHistoryItem> {
   Optional<BurpHistoryItem> findByIdAndUploadedByUserId(UUID id, UUID userId);
+  List<BurpHistoryItem> findByUploadedByUserIdAndDedupeKeyIn(UUID userId, Collection<String> dedupeKeys);
 }
