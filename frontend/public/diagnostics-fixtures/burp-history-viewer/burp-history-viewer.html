@@ -62,17 +62,29 @@
   input[type=search], #hiddenExtensions { padding: 9px; background: #fff; color: #252537; border: 1px solid #dcd8e5; border-radius: 10px; }
   input[type=search]::placeholder, #hiddenExtensions::placeholder { color: #6f6977; }
   .panel:has(> .table-wrap) { flex: 1; display: flex; flex-direction: column; }
-  .table-wrap { flex: 1; min-height: 260px; overflow: auto; background: #fafafc; border: 1px solid #eceaf0; border-radius: 12px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .table-wrap { flex: 1; min-height: 260px; width: 100%; max-width: 100%; overflow: auto; background: #fafafc; border: 1px solid #eceaf0; border-radius: 12px; }
+  table { border-collapse: separate; border-spacing: 0; font-size: 13px; }
   th, td { padding: 9px; border-bottom: 1px solid #d1cce0; text-align: left; }
-  table { width: max-content; min-width: 100%; table-layout: fixed; }
-  th { position: relative; white-space: nowrap; background: #f4f4f7; color: #6f6977; cursor: pointer; user-select: none; }
+  #historyTable { width: var(--history-table-width, 2202px); table-layout: fixed; }
+  th { position: sticky; top: 0; z-index: 2; white-space: nowrap; background: #f4f4f7; color: #6f6977; cursor: pointer; user-select: none; }
   th.unsortable { cursor: default; }
   th[aria-sort="ascending"]::after { content: ' ▲'; }
   th[aria-sort="descending"]::after { content: ' ▼'; }
   .col-resize { position: absolute; top: 0; right: 0; width: 4px; height: 100%; cursor: col-resize; touch-action: none; }
   .col-resize:hover { background: #7667dc; }
-  td { overflow-wrap: anywhere; }
+  td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #historyTable th:nth-child(-n+4), #historyTable td:nth-child(-n+4) { position: sticky; background: #fafafc; }
+  #historyTable th:nth-child(-n+4) { z-index: 4; background: #f4f4f7; }
+  #historyTable td:nth-child(1), #historyTable th:nth-child(1) { left: 0; }
+  #historyTable td:nth-child(2), #historyTable th:nth-child(2) { left: var(--history-left-2, 58px); }
+  #historyTable td:nth-child(3), #historyTable th:nth-child(3) { left: var(--history-left-3, 238px); }
+  #historyTable td:nth-child(4), #historyTable th:nth-child(4) { left: var(--history-left-4, 330px); }
+  #historyTable td:nth-child(1), #historyTable td:nth-child(2), #historyTable td:nth-child(3), #historyTable td:nth-child(4) { z-index: 3; }
+  #historyTable tbody tr.selected td { background: #eeeaff; }
+  @media (hover: hover) and (pointer: fine) {
+    #historyTable tbody tr:hover td { background: #f4f1ff; }
+    #historyTable tbody tr.selected:hover td { background: #e5defa; }
+  }
   tr.selected { background: #eeeaff; }
   .row-open { padding: 4px 8px; }
   #drop.drag { outline: 3px solid #7667dc; outline-offset: 2px; background: #faf9ff; }
@@ -104,6 +116,7 @@ html.embedded h2 { margin: 0 0 4px; }
   .history-workspace:has(#detail:not([hidden])) > .panel:first-child { flex: 1 1 52%; }
   .history-workspace #detail { flex: 1 1 48%; }
 .history-workspace > .panel { min-height: 0; margin-top: 8px; display: flex; flex-direction: column; }
+.history-workspace > .panel:first-child { min-width: 0; }
 .history-workspace .table-wrap { min-height: 0; }
   .history-workspace #detail .result-grid { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: row; }
 .history-workspace .bc-pane, .history-workspace .bc-pane-body { min-height: 0; }
@@ -117,6 +130,7 @@ html.embedded #drop p { margin: 0; }
 @media (max-width: 850px) {
   .history-workspace #detail .result-grid { flex-direction: column; }
   #hresize2 { display: none; }
+  #historyTable th:nth-child(-n+4), #historyTable td:nth-child(-n+4) { position: static; }
 }
 </style></head><body onload="if(window.self!==window.top||new URLSearchParams(location.search).has('embedded'))document.documentElement.classList.add('embedded')"><main>
 <h1>Burp History 뷰어</h1><p>Burp Suite의 HTTP history XML을 요청 한 줄씩 살펴보고 요청·응답 원문과 경로 목록을 확인한다. 로컬 모드는 브라우저 안에서 분석하고 이 브라우저에 기록을 보관한다. 이 HTML 파일 하나로 인터넷 없는 PC에서도 동작한다. 단, 파일을 불러오면 원본이 증거 기록용으로 서버에 전송된다(오프라인에서는 전송이 실패해도 조회에는 영향 없음).</p>
@@ -125,7 +139,7 @@ html.embedded #drop p { margin: 0; }
 <dialog id="fileDialog" aria-labelledby="fileDialogTitle"><h2 id="fileDialogTitle">불러온 파일 관리</h2><div class="dialog-actions"><button id="selectAllFiles" type="button">전체 선택</button><button id="deselectAllFiles" type="button">전체 해제</button></div><div id="fileGroups"></div><div id="serverSources" hidden></div><div class="dialog-actions"><button id="deleteFiles" type="button">선택 삭제</button><button id="closeFileDialog" type="button">닫기</button></div></dialog>
 <dialog id="pathsDialog" aria-labelledby="pathsDialogTitle"><h2 id="pathsDialogTitle">중복 제거 URL 경로 목록</h2><p>쿼리스트링·프래그먼트·맨 앞 슬래시를 제거하고 정렬한다. 루트 경로는 목록에서 제외한다. 필터와 관계없이 전체 히스토리를 사용한다.</p><div class="controls"><button id="copy" disabled>클립보드 복사</button><button id="download" disabled>txt로 다운로드</button></div><pre class="bc-pane-body" id="paths"></pre><div class="dialog-actions"><button id="closePathsDialog" type="button">닫기</button></div></dialog>
 <dialog id="bambdaDialog" aria-labelledby="bambdaTitle"><h2 id="bambdaTitle">Bambda 필터</h2><p>JavaScript 표현식이 true를 반환하는 항목만 표시한다. 변수: host, method, url, path, status(응답 없으면 '응답 없음'), length, mime, extension, protocol, ip, comment, time, requestText(), responseText(). 본문 함수는 호출할 때 디코딩하며 결과를 항목별로 캐시한다.</p><textarea id="bambdaCode" rows="8" placeholder="method === 'POST' &amp;&amp; status.startsWith('5')&#10;responseText().includes('error')"></textarea><div class="dialog-actions"><button id="bambdaApply" type="button">적용</button><button id="bambdaReset" type="button">초기화</button><button id="bambdaClose" type="button">닫기</button></div></dialog>
-<div class="history-workspace"><section class="panel"><h2>HTTP History</h2><p id="summary">XML 파일을 불러오세요.</p><div id="localControls" class="controls"><button id="bambdaBtn" type="button">Bambda 필터</button><label>키워드 검색 <input id="search" type="search" placeholder="요청+응답 본문(헤더+바디) 전체에서 검색"></label><label class="sync"><input type="checkbox" id="searchRegex">정규식</label><label class="sync"><input type="checkbox" id="searchCase">대소문자 구분</label><label>상태 <select id="filter"><option value="">전체</option></select></label><details class="filter-settings"><summary>필터 설정</summary><div class="filter-options" id="mimeFilters"></div><label>확장자 숨기기 <input id="hiddenExtensions" type="text" placeholder="css,js,gif,jpg,png,svg,woff,woff2"></label><div class="filter-options" id="statusCategories"><label><input type="checkbox" value="2" checked>2xx</label><label><input type="checkbox" value="3" checked>3xx</label><label><input type="checkbox" value="4" checked>4xx</label><label><input type="checkbox" value="5" checked>5xx</label><label><input type="checkbox" value="none" checked>응답없음</label></div></details></div><div id="serverControls" class="controls" hidden><label>검색 (Host·URL·Path·메모) <input id="serverQ" type="search" placeholder="Host·URL·Path·메모 부분일치 또는 정규식, 본문 검색 안 함"></label><label>본문 검색 <input id="serverBodyQ" type="search" placeholder="요청·응답 본문 키워드(자연어 검색, 정규식 아님)"></label><label class="sync"><input type="checkbox" id="serverRegex">정규식</label><label>Host <input id="serverHost" type="search"></label><label>Method <input id="serverMethod" type="search"></label><label>Status <input id="serverStatus" type="search"></label><label>MIME <input id="serverMime" type="search"></label><label>Extension <input id="serverExtension" type="search"></label><label>Protocol <input id="serverProtocol" type="search"></label><label>페이지 크기 <select id="serverSize"><option>50</option><option selected>200</option><option>500</option></select></label><p class="warn">서버 본문 검색은 요청·응답 본문의 자연어 키워드 검색만 지원하며, 정규식·Bambda 스크립트 본문 검색은 로컬 모드에서만 가능하다. 메타데이터 검색과는 별도 조건으로 함께 적용할 수 있다.</p></div><p class="warn" id="searchError" role="alert"></p><div class="table-wrap"><table><thead><tr><th scope="col" class="unsortable">#</th><th scope="col">Host</th><th scope="col">Method</th><th scope="col">URL</th><th scope="col">Params</th><th scope="col">Status</th><th scope="col">Length</th><th scope="col">MIME type</th><th scope="col">Extension</th><th scope="col">Title</th><th scope="col">Notes</th><th scope="col">TLS</th><th scope="col">IP</th><th scope="col">Cookies</th><th scope="col">Time</th></tr></thead><tbody id="rows"></tbody></table></div><div class="controls"><button id="prev" disabled>이전</button><span id="page" role="status"></span><button id="next" disabled>다음</button></div></section>
+<div class="history-workspace"><section class="panel"><h2>HTTP History</h2><p id="summary">XML 파일을 불러오세요.</p><div id="localControls" class="controls"><button id="bambdaBtn" type="button">Bambda 필터</button><label>키워드 검색 <input id="search" type="search" placeholder="요청+응답 본문(헤더+바디) 전체에서 검색"></label><label class="sync"><input type="checkbox" id="searchRegex">정규식</label><label class="sync"><input type="checkbox" id="searchCase">대소문자 구분</label><label>상태 <select id="filter"><option value="">전체</option></select></label><details class="filter-settings"><summary>필터 설정</summary><div class="filter-options" id="mimeFilters"></div><label>확장자 숨기기 <input id="hiddenExtensions" type="text" placeholder="css,js,gif,jpg,png,svg,woff,woff2"></label><div class="filter-options" id="statusCategories"><label><input type="checkbox" value="2" checked>2xx</label><label><input type="checkbox" value="3" checked>3xx</label><label><input type="checkbox" value="4" checked>4xx</label><label><input type="checkbox" value="5" checked>5xx</label><label><input type="checkbox" value="none" checked>응답없음</label></div></details></div><div id="serverControls" class="controls" hidden><label>검색 (Host·URL·Path·메모) <input id="serverQ" type="search" placeholder="Host·URL·Path·메모 부분일치 또는 정규식, 본문 검색 안 함"></label><label>본문 검색 <input id="serverBodyQ" type="search" placeholder="요청·응답 본문 키워드(자연어 검색, 정규식 아님)"></label><label class="sync"><input type="checkbox" id="serverRegex">정규식</label><label>Host <input id="serverHost" type="search"></label><label>Method <input id="serverMethod" type="search"></label><label>Status <input id="serverStatus" type="search"></label><label>MIME <input id="serverMime" type="search"></label><label>Extension <input id="serverExtension" type="search"></label><label>Protocol <input id="serverProtocol" type="search"></label><label>페이지 크기 <select id="serverSize"><option>50</option><option selected>200</option><option>500</option></select></label><p class="warn">서버 본문 검색은 요청·응답 본문의 자연어 키워드 검색만 지원하며, 정규식·Bambda 스크립트 본문 검색은 로컬 모드에서만 가능하다. 메타데이터 검색과는 별도 조건으로 함께 적용할 수 있다.</p></div><p class="warn" id="searchError" role="alert"></p><div class="table-wrap"><table id="historyTable"><colgroup id="historyColumns"></colgroup><thead><tr><th scope="col" class="unsortable">#</th><th scope="col">Host</th><th scope="col">Method</th><th scope="col">URL</th><th scope="col">Params</th><th scope="col">Status</th><th scope="col">Length</th><th scope="col">MIME type</th><th scope="col">Extension</th><th scope="col">Title</th><th scope="col">Notes</th><th scope="col">TLS</th><th scope="col">IP</th><th scope="col">Cookies</th><th scope="col">Time</th></tr></thead><tbody id="rows"></tbody></table></div><div class="controls"><button id="prev" disabled>이전</button><span id="page" role="status"></span><button id="next" disabled>다음</button></div></section>
 <div id="hresize2" role="separator" aria-orientation="horizontal" aria-label="목록·상세 영역 크기 조절" tabindex="0"></div>
 <section class="panel" id="detail" hidden><h2 id="selection"></h2><div class="result-grid"><div class="bc-pane"><div class="bc-pane-head"><label>Request <select id="requestMode"><option>Pretty</option><option>Raw</option><option>Hex</option></select></label></div><pre class="bc-pane-body" id="request"></pre></div><div class="bc-pane"><div class="bc-pane-head"><label>Response <select id="responseMode"><option>Pretty</option><option>Raw</option><option>Hex</option><option>Render</option></select></label></div><pre class="bc-pane-body" id="response"></pre><iframe id="responseFrame" sandbox="" hidden title="HTML 응답 미리보기"></iframe></div></div></section></div>
 </main><script>
@@ -393,6 +407,7 @@ function renderRows() {
     const values = [displayNumber,item.host,item.method,item.url,item.params ? '✓' : '',item.status,item.length,item.mime,item.extension,getTitle(item),item.comment,item.protocol.toLowerCase() === 'https' ? '✓' : '',item.ip,getCookieNames(item),item.time];
     for (const [index, text] of values.entries()) {
       const cell = document.createElement('td');
+      cell.title = String(text);
       if (index === 0) {
         const button = document.createElement('button'); button.className = 'row-open'; button.textContent = String(text);
         button.setAttribute('aria-label', `요청 ${displayNumber} 상세 보기`); cell.append(button);
@@ -521,7 +536,7 @@ function renderServerRows() {
  const fragment=document.createDocumentFragment();
  for(const item of serverItems){const row=document.createElement('tr'); if(selected?.item?._serverId===item._serverId)row.className='selected';
  const values=[item._number,item.host,item.method,item.url,item.params?'✓':'',item.status,item.length,item.mime,item.extension,'',item.comment,item.protocol.toLowerCase()==='https'?'✓':'',item.ip||'','',item.time];
- values.forEach((value,index)=>{const cell=document.createElement('td'); if(index===0){const button=document.createElement('button');button.className='row-open';button.textContent=String(value);button.setAttribute('aria-label',`요청 ${value} 상세 보기`);cell.append(button);}else cell.textContent=String(value??'');row.append(cell);});
+ values.forEach((value,index)=>{const cell=document.createElement('td');cell.title=String(value??''); if(index===0){const button=document.createElement('button');button.className='row-open';button.textContent=String(value);button.setAttribute('aria-label',`요청 ${value} 상세 보기`);cell.append(button);}else cell.textContent=String(value??'');row.append(cell);});
  row.addEventListener('click',()=>selectServerItem(item)); fragment.append(row); }
  $('rows').replaceChildren(fragment); $('page').textContent=`검색 결과 ${serverTotal}개 · ${serverPages?serverPage+1:0}/${serverPages} 페이지`; $('prev').disabled=serverPage===0; $('next').disabled=serverPage+1>=serverPages;
 }
@@ -674,17 +689,45 @@ document.querySelectorAll('thead th').forEach((th, index) => {
     if (sortColumn === column) sortDirection *= -1; else { sortColumn = column; sortDirection = 1; }
     page = 0; renderRows();
   });
-  const handle = document.createElement('span'); handle.className = 'col-resize'; handle.setAttribute('aria-hidden','true');
+  const handle = document.createElement('span'); handle.className = 'col-resize'; handle.setAttribute('role','separator'); handle.setAttribute('aria-orientation','vertical'); handle.setAttribute('aria-label',`${th.textContent.trim()} 열 너비 조절`); handle.tabIndex = 0;
   handle.addEventListener('click', event => event.stopPropagation());
+  handle.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault(); event.stopPropagation();
+    columnWidths[index] = Math.max(48, columnWidths[index] + (event.key === 'ArrowRight' ? 10 : -10));
+    applyColumnWidths();
+    try { localStorage.setItem(COLUMN_WIDTHS_KEY, JSON.stringify(columnWidths)); } catch {}
+  });
   handle.addEventListener('pointerdown', event => {
     event.preventDefault(); event.stopPropagation();
-    const startX = event.clientX, startWidth = th.getBoundingClientRect().width;
-    function move(e) { th.style.width = `${Math.max(40, startWidth + e.clientX - startX)}px`; }
-    function finish() { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', finish); document.removeEventListener('pointercancel', finish); }
+    const startX = event.clientX, startWidth = columnWidths[index];
+    function move(e) { columnWidths[index] = Math.max(48, startWidth + e.clientX - startX); applyColumnWidths(); }
+    function finish() {
+      try { localStorage.setItem(COLUMN_WIDTHS_KEY, JSON.stringify(columnWidths)); } catch {}
+      document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', finish); document.removeEventListener('pointercancel', finish);
+    }
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', finish); document.addEventListener('pointercancel', finish);
   });
   th.append(handle);
 });
+const COLUMN_WIDTHS_KEY = 'burp-history-viewer-column-widths-v1';
+const DEFAULT_COLUMN_WIDTHS = [58, 180, 92, 360, 78, 88, 96, 170, 100, 180, 220, 70, 130, 190, 190];
+let columnWidths = [...DEFAULT_COLUMN_WIDTHS];
+try {
+  const saved = JSON.parse(localStorage.getItem(COLUMN_WIDTHS_KEY) || 'null');
+  if (Array.isArray(saved) && saved.length === DEFAULT_COLUMN_WIDTHS.length && saved.every(width => Number.isFinite(width) && width >= 48 && width <= 1600)) columnWidths = saved;
+} catch {}
+const columnElements = DEFAULT_COLUMN_WIDTHS.map(() => document.createElement('col'));
+$("historyColumns").replaceChildren(...columnElements);
+function applyColumnWidths() {
+  columnWidths.forEach((width, index) => { columnElements[index].style.width = `${width}px`; });
+  const table = $('historyTable');
+  table.style.width = `${columnWidths.reduce((sum, width) => sum + width, 0)}px`;
+  table.style.setProperty('--history-left-2', `${columnWidths[0]}px`);
+  table.style.setProperty('--history-left-3', `${columnWidths[0] + columnWidths[1]}px`);
+  table.style.setProperty('--history-left-4', `${columnWidths[0] + columnWidths[1] + columnWidths[2]}px`);
+}
+applyColumnWidths();
 for (const name of ['request','response']) $(name+'Mode').addEventListener('change',renderDetail);
 const wordlist = () => paths.join('\n')+'\n';
 const clipboardWordlist = () => paths.join('\r\n')+'\r\n';
