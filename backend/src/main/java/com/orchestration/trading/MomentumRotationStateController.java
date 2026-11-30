@@ -138,6 +138,16 @@ public class MomentumRotationStateController {
     return result;
   }
 
+  @GetMapping("/summary")
+  public MomentumRotationSummary summary() throws IOException {
+    MomentumRotationState state = Files.exists(statePath)
+        ? objectMapper.readValue(Files.readString(statePath), MomentumRotationState.class)
+        : MomentumRotationState.empty();
+    var account = binance.account();
+    Double marginBalance = account.has("marginBalance") ? account.path("marginBalance").asDouble() : null;
+    return MomentumRotationSummary.from(state, marginBalance);
+  }
+
   /** 2026-11-02T00:00Z 기준 순입금 합계(8-23 +35, 9-2 +35, 9-17 +74.01, 출금 없음). 이후 TRANSFER만 가산. */
   static final double ENTRY_CAPITAL_BASELINE_USDT = 144.01;
   static final long ENTRY_CAPITAL_BASELINE_MS = java.time.Instant.parse("2026-11-02T00:00:00Z").toEpochMilli();

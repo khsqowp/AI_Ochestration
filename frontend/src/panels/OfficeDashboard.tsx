@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Archive, CalendarDays, Globe2, Landmark, LayoutDashboard, ScrollText, Square, TrendingUp } from 'lucide-react'
 import type {
-  ArchiveFile, MomentumRotationState, SecurityCalendarTimelineEntry, StockRotationState,
+  ArchiveFile, MomentumRotationSummary, SecurityCalendarTimelineEntry, StockRotationSummary, VolregR1State,
   Task, TaskDomain, TaskEvent, TodoListProps, UsageSummary,
 } from '../lib/types'
 import { CALENDAR_CATEGORY_LABEL, DASHBOARD_STAGES, archiveTaskLabel, displayTitle, domainLabel } from '../lib/util'
@@ -19,9 +19,9 @@ export function OfficeDashboard({ recentTasks, taskTracks, archivedCount, pendin
 }) {
   const navigate = useNavigate()
   const [usage, setUsage] = useState<UsageSummary | null>(null)
-  const [krTrading, setKrTrading] = useState<StockRotationState | null>(null)
-  const [usTrading, setUsTrading] = useState<StockRotationState | null>(null)
-  const [momentumTrading, setMomentumTrading] = useState<MomentumRotationState | null>(null)
+  const [krTrading, setKrTrading] = useState<StockRotationSummary | null>(null)
+  const [volregTrading, setVolregTrading] = useState<VolregR1State | null>(null)
+  const [momentumTrading, setMomentumTrading] = useState<MomentumRotationSummary | null>(null)
   const [calendarCount, setCalendarCount] = useState<number | null>(null)
   const [archiveFiles, setArchiveFiles] = useState<ArchiveFile[]>([])
   const [calendarTimeline, setCalendarTimeline] = useState<SecurityCalendarTimelineEntry[]>([])
@@ -30,9 +30,9 @@ export function OfficeDashboard({ recentTasks, taskTracks, archivedCount, pendin
       if (document.hidden) return
       if (isAdmin) {
         fetch('/api/usage/summary?days=30', { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(setUsage).catch(() => undefined)
-        fetch('/api/trading/rotation/kr/state', { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(setKrTrading).catch(() => undefined)
-        fetch('/api/trading/rotation/us/state', { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(setUsTrading).catch(() => undefined)
-        fetch('/api/trading/momentum-rotation/state', { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(setMomentumTrading).catch(() => undefined)
+        fetch('/api/trading/rotation/kr/summary', { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(setKrTrading).catch(() => undefined)
+        fetch('/api/trading/volreg-r1/state', { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(setVolregTrading).catch(() => undefined)
+        fetch('/api/trading/momentum-rotation/summary', { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(setMomentumTrading).catch(() => undefined)
       }
       const now = new Date(); const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
       fetch(`/api/security-calendar?month=${monthKey}`, { credentials: 'include' }).then(r => r.ok ? r.json() : []).then((items: unknown[]) => setCalendarCount(items.length)).catch(() => undefined)
@@ -66,7 +66,7 @@ export function OfficeDashboard({ recentTasks, taskTracks, archivedCount, pendin
         {isAdmin && <button className={`dashboard-tile ${budgetExceeded ? 'alert' : ''}`} onClick={() => navigate('/dashboard/admin/usage')}><span className="dashboard-tile-icon"><ScrollText size={19}/></span><b>${usage ? usage.monthToDateCostUsd.toFixed(2) : '-'}</b><span>{budgetExceeded ? '⚠ 이번 달 예산 초과' : '이번 달 사용 비용'}</span></button>}
         {isAdmin && (() => { const positions = Object.values(momentumTrading?.broker?.positions ?? momentumTrading?.positions ?? {}); const unrealized = positions.reduce((sum, p) => sum + p.unrealizedPnlUsdt, 0); const equity = momentumTrading?.marginBalance ?? momentumTrading?.broker?.equityUsdt ?? 0; const basis = equity - unrealized; const r = basis > 0 ? unrealized / basis * 100 : 0; const leverageValues = [...new Set(positions.map(p => p.leverage && p.leverage > 0 ? p.leverage : momentumTrading?.broker?.leverage || 4))]; const leverage = leverageValues.length <= 1 ? `${leverageValues[0] || momentumTrading?.broker?.leverage || 4}x` : '혼합 레버리지'; return <button className={`dashboard-tile ${momentumTrading?.halted ? 'tone-deprecated' : 'tone-live'}`} onClick={() => navigate('/dashboard/invest/coin')}><span className="dashboard-tile-icon"><TrendingUp size={19}/></span><b className={momentumTrading ? (r >= 0 ? 'dashboard-positive' : 'dashboard-negative') : ''}>{momentumTrading ? `${r >= 0 ? '+' : ''}${r.toFixed(2)}%` : '-'}</b><span>{momentumTrading?.halted ? '⚠ 코인 정지됨' : `코인 (실거래·${leverage}, 세션)`}</span></button> })()}
         {isAdmin && (() => { const r = krTrading?.returnPct ?? 0; return <button className="dashboard-tile tone-live" onClick={() => navigate('/dashboard/invest/kr')}><span className="dashboard-tile-icon"><Landmark size={19}/></span><b className={krTrading ? (r >= 0 ? 'dashboard-positive' : 'dashboard-negative') : ''}>{krTrading ? `${r >= 0 ? '+' : ''}${r.toFixed(2)}%` : '-'}</b><span>국장 (모의)</span></button> })()}
-        {isAdmin && (() => { const r = usTrading?.returnPct ?? 0; return <button className="dashboard-tile tone-live" onClick={() => navigate('/dashboard/invest/us')}><span className="dashboard-tile-icon"><Globe2 size={19}/></span><b className={usTrading ? (r >= 0 ? 'dashboard-positive' : 'dashboard-negative') : ''}>{usTrading ? `${r >= 0 ? '+' : ''}${r.toFixed(2)}%` : '-'}</b><span>미장 (모의)</span></button> })()}
+        {isAdmin && (() => { const r = volregTrading ? (volregTrading.navUsd - 100000) / 100000 * 100 : 0; return <button className="dashboard-tile tone-live" onClick={() => navigate('/dashboard/invest/us-volreg-r1')}><span className="dashboard-tile-icon"><Globe2 size={19}/></span><b className={volregTrading ? (r >= 0 ? 'dashboard-positive' : 'dashboard-negative') : ''}>{volregTrading ? `${r >= 0 ? '+' : ''}${r.toFixed(2)}%` : '-'}</b><span>미장 VOLREG-R1 (모의)</span></button> })()}
         <button className="dashboard-tile" onClick={() => navigate('/dashboard/calendar')}><span className="dashboard-tile-icon"><CalendarDays size={19}/></span><b>{calendarCount ?? '-'}</b><span>이번 달 보안 일정</span></button>
       </div>
       {activeTasksList.length > 0 && <div className="dashboard-progress">
