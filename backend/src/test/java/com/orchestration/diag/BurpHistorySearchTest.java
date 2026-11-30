@@ -20,10 +20,14 @@ class BurpHistorySearchTest {
     BurpHistorySource source=sources.saveAndFlush(new BurpHistorySource("search.xml","a".repeat(64),1,user));
     items.saveAndFlush(item(source,user,"Api.Example.Test","https://Api.Example.Test/users"));
     items.saveAndFlush(item(source,user,"web.example.test","https://web.example.test/home"));
+    items.saveAndFlush(item(source,user,"api%example.test","https://api%example.test/literal"));
+    items.saveAndFlush(item(source,user,"api_example.test","https://api_example.test/literal"));
     BurpHistoryService service=new BurpHistoryService(sources,items,null,new FileProperties("/tmp","",1));
 
     assertEquals(1,service.search(user,0,50,null,null,null,null,null,null,null,"^api[.]example[.]test$",true,null).getTotalElements());
     assertEquals(0,service.search(user,0,50,null,null,null,null,null,null,null,"^missing$",true,null).getTotalElements());
+    assertEquals(1,service.search(user,0,50,null,null,null,null,null,null,null,"%",false,null).getTotalElements());
+    assertEquals(1,service.search(user,0,50,null,null,null,null,null,null,null,"_",false,null).getTotalElements());
     ResponseStatusException error=assertThrows(ResponseStatusException.class,
         ()->service.search(user,0,50,null,null,null,null,null,null,null,"[",true,null));
     assertEquals(400,error.getStatusCode().value());

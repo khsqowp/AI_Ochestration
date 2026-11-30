@@ -124,7 +124,7 @@ class BurpHistoryService {
             cb.isTrue(cb.function("regexp_like", Boolean.class, cb.lower(root.get("url")), cb.literal(pattern))),
             cb.isTrue(cb.function("regexp_like", Boolean.class, cb.lower(root.get("path")), cb.literal(pattern))),
             cb.isTrue(cb.function("regexp_like", Boolean.class, cb.lower(root.get("comment")), cb.literal(pattern))))); }
-        else { String like="%"+q.toLowerCase(Locale.ROOT)+"%"; p.add(cb.or(cb.like(cb.lower(root.get("host")),like),cb.like(cb.lower(root.get("url")),like),cb.like(cb.lower(root.get("path")),like),cb.like(cb.lower(root.get("comment")),like))); }
+        else { String literal=q.toLowerCase(Locale.ROOT).replace("\\","\\\\").replace("%","\\%").replace("_","\\_"); String like="%"+literal+"%"; p.add(cb.or(cb.like(cb.lower(root.get("host")),like,'\\'),cb.like(cb.lower(root.get("url")),like,'\\'),cb.like(cb.lower(root.get("path")),like,'\\'),cb.like(cb.lower(root.get("comment")),like,'\\'))); }
       }
       return cb.and(p.toArray(Predicate[]::new));
     };

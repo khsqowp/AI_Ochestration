@@ -23,6 +23,7 @@
   button:disabled { opacity: .55; cursor: not-allowed; }
   button.small { padding: 5px 9px; font-size: 12px; }
   .primary { background: #7667dc; border-color: #7667dc; color: #fff; }
+  .offline-download { display: inline-flex; align-items: center; border: 1px solid #dcd8e5; border-radius: 10px; background: #fff; color: #252537; padding: 6px 10px; text-decoration: none; white-space: nowrap; }
   .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
   .controls label.sync { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #6f6977; margin-left: auto; }
   .filter-settings { flex-basis: 100%; color: #6f6977; font-size: 13px; }
@@ -66,6 +67,7 @@
   table { border-collapse: separate; border-spacing: 0; font-size: 13px; }
   th, td { padding: 9px; border-bottom: 1px solid #d1cce0; text-align: left; }
   #historyTable { width: var(--history-table-width, 1612px); table-layout: fixed; }
+  #historyTable { min-width: 100%; }
   th { position: sticky; top: 0; z-index: 2; white-space: nowrap; background: #f4f4f7; color: #6f6977; cursor: pointer; user-select: none; }
   th.unsortable { cursor: default; }
   th[aria-sort="ascending"]::after { content: ' ▲'; }
@@ -125,8 +127,9 @@ html.embedded h2 { margin: 0 0 4px; }
   #hresize2:hover, #hresize2:focus-visible { background: #dcd8e5; }
   #hresize2 { display: flex; align-items: center; justify-content: center; }
   #hresize2::after { content: ''; width: 34px; height: 3px; border-radius: 999px; background: #dcd8e5; }
-html.embedded #drop { flex: 0 0 auto; }
-html.embedded #drop p { margin: 0; }
+html.embedded #drop { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto; }
+html.embedded #drop p { margin: 0; flex: 1 1 auto; min-width: 220px; white-space: nowrap; }
+html.embedded #drop .offline-download { white-space: nowrap; }
 @media (max-width: 850px) {
   .history-workspace #detail .result-grid { flex-direction: column; }
   #hresize2 { display: none; }
@@ -146,6 +149,8 @@ html.embedded #drop p { margin: 0; }
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
+const offlineDownload=document.createElement('a'); offlineDownload.className='offline-download'; offlineDownload.href='burp-history-viewer.html'; offlineDownload.download='burp-history-viewer.html';
+offlineDownload.textContent='폐쇄망 HTML 다운로드'; $('drop').prepend(offlineDownload);
   function detectFormat(text) {
     const t = text.trim();
     if (!t) return null;
@@ -328,6 +333,27 @@ function highlightMatches(text, query, useRegex, caseSensitive) {
   }
   return out + escapeHtml(text.slice(lastIndex));
 }
+function highlightServerMatches(text) {
+  const metadata = serverSearchTerms.q, body = serverSearchTerms.bodyQ;
+  const patterns = [];
+  if (body) patterns.push(...body.split(/\s+/).filter(Boolean).map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  if (metadata) {
+    if (serverSearchTerms.regex) {
+      patterns.push(metadata);
+    } else patterns.push(metadata.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  }
+  if (!patterns.length) return escapeHtml(text);
+  let regex;
+  try { regex = new RegExp(`(?:${patterns.join('|')})`, 'gi'); }
+  catch { regex = new RegExp(`(?:${patterns.filter(value => value !== metadata).join('|')})`, 'gi'); }
+  let out = '', lastIndex = 0, match;
+  while ((match = regex.exec(text)) !== null) {
+    if (!match[0]) { regex.lastIndex++; continue; }
+    out += escapeHtml(text.slice(lastIndex, match.index)) + '<mark>' + escapeHtml(match[0]) + '</mark>';
+    lastIndex = match.index + match[0].length;
+  }
+  return out + escapeHtml(text.slice(lastIndex));
+}
 function renderDetail() {
   const query = $('search').value, useRegex = $('searchRegex').checked, caseSensitive = $('searchCase').checked;
   for (const name of ['request','response']) {
@@ -340,7 +366,8 @@ function renderDetail() {
       continue;
     }
     if (mode === 'Hex') { body.textContent = renderHex(message.bytes || new TextEncoder().encode(message.text)); continue; }
-    body.innerHTML = highlightMatches(mode === 'Pretty' ? prettyMessage(message) : message.text, query, useRegex, caseSensitive);
+    const displayText = mode === 'Pretty' ? prettyMessage(message) : message.text;
+    body.innerHTML = serverMode ? highlightServerMatches(displayText) : highlightMatches(displayText, query, useRegex, caseSensitive);
   }
 }
 function renderHex(bytes) {
@@ -498,17 +525,35 @@ async function loadText(text, sourceLabel, version) {
   } catch (error) { if (version !== loadVersion) return 0; throw error; }
 }
  let serverMode=false, serverItems=[], serverPage=0, serverTotal=0, serverPages=0, serverSize=200, serverSort='host', serverDirection='asc';
-const serverSources=new Map(), serverPollers=new Map();
+const serverSources=new Map(), serverPollers=new Map(), serverResultCache=new Map(), serverMessageCache=new Map();
+let serverRequestController=null, serverRequestVersion=0, serverQueryDirty=false;
+let serverSearchTerms={q:'',bodyQ:'',regex:false};
 function serverError(response) { return response.status===401?'로그인이 필요합니다.':response.status===403?'접근 권한이 없습니다.':`서버 요청 실패 (${response.status})`; }
 async function serverFetch(url, options={}) { const response=await fetch(url,{credentials:'include',...options}); if(!response.ok) throw new Error(serverError(response)); return response; }
-async function loadServerItems() {
+function invalidateServerCaches(){serverResultCache.clear();serverMessageCache.clear();}
+async function loadServerItems({force=false,submit=false}={}) {
+  if(submit)serverQueryDirty=false;
+  if(serverQueryDirty){$('status').textContent='검색어가 수정됨 · Enter 또는 검색 버튼으로 조회';return;}
+  serverSearchTerms={q:$('serverQ').value.trim(),bodyQ:$('serverBodyQ').value.trim(),regex:$('serverRegex').checked};
   const params=new URLSearchParams({page:String(serverPage),size:String(serverSize),sort:`${serverSort},${serverDirection}`});
   if($('serverRegex').checked) params.set('regex','true');
   for(const [key,id] of [['q','serverQ'],['bodyQ','serverBodyQ'],['host','serverHost'],['method','serverMethod'],['status','serverStatus'],['mime','serverMime'],['extension','serverExtension'],['protocol','serverProtocol']]) if($(id).value.trim()) params.set(key,$(id).value.trim());
-  $('status').classList.add('busy');
-  try { const data=await (await serverFetch(`/api/diag/burp-history/items?${params}`)).json(); serverItems=data.content.map((item,index)=>({...item,params:item.hasParams,status:item.statusCode==null?'응답 없음':String(item.statusCode),length:item.responseLength??'—',mime:item.mimeType||'—',time:item.capturedAt||'—',comment:item.comment||'',url:item.url||item.path||'—',protocol:item.protocol||'',extension:item.extension||'',_serverId:item.id,_number:serverPage*serverSize+index+1})); serverTotal=data.totalElements; serverPages=data.totalPages; renderServerRows(); $('summary').textContent=`서버 기록 ${serverTotal}건`; $('status').textContent=''; }
-  catch(error) {$('status').textContent=error.message;}
-  finally {$('status').classList.remove('busy');}
+  const url=`/api/diag/burp-history/items?${params}`, cacheKey=url;
+  serverRequestController?.abort();
+  const controller=new AbortController(), requestVersion=++serverRequestVersion;
+  serverRequestController=controller;
+  $('status').classList.add('busy'); $('status').textContent='검색 중…'; $('searchError').textContent='';
+  try {
+    const cached=force?null:serverResultCache.get(cacheKey), cacheHit=Boolean(cached&&Date.now()-cached.cachedAt<30_000);
+    let data=cacheHit?cached.data:null;
+    if(cacheHit){serverResultCache.delete(cacheKey);serverResultCache.set(cacheKey,cached);$('status').textContent='저장된 검색 결과';}
+    else {if(cached)serverResultCache.delete(cacheKey);data=await(await serverFetch(url,{signal:controller.signal})).json();serverResultCache.set(cacheKey,{data,cachedAt:Date.now()});while(serverResultCache.size>24)serverResultCache.delete(serverResultCache.keys().next().value);}
+    if(requestVersion!==serverRequestVersion)return;
+    serverItems=data.content.map((item,index)=>({...item,params:item.hasParams,status:item.statusCode==null?'응답 없음':String(item.statusCode),length:item.responseLength??'—',mime:item.mimeType||'—',time:item.capturedAt||'—',comment:item.comment||'',url:item.url||item.path||'—',protocol:item.protocol||'',extension:item.extension||'',_serverId:item.id,_number:serverPage*serverSize+index+1})); serverTotal=data.totalElements; serverPages=data.totalPages; renderServerRows(); $('summary').textContent=`서버 기록 ${serverTotal}건`;
+    $('status').textContent=cacheHit?'캐시 결과 표시':'검색 완료';
+  }
+  catch(error) {if(error.name==='AbortError'||requestVersion!==serverRequestVersion)return;serverItems=[];serverTotal=0;serverPages=0;renderServerRows();$('searchError').textContent=`검색 실패: ${error.message}`;$('summary').textContent='검색 결과를 불러오지 못했습니다.';$('status').textContent='요청 실패';}
+  finally {if(requestVersion===serverRequestVersion){$('status').classList.remove('busy');serverRequestController=null;}}
 }
 function renderServerRows() {
  const serverColumns=['','host','method','url','hasParams','statusCode','responseLength','mimeType','extension','protocol','ip','capturedAt']; document.querySelectorAll('thead th').forEach((th,index)=>th.setAttribute('aria-sort',serverSort===serverColumns[index]?(serverDirection==='asc'?'ascending':'descending'):'none'));
@@ -517,14 +562,20 @@ function renderServerRows() {
  const values=[item._number,item.host,item.method,item.url,item.params?'✓':'',item.status,item.length,item.mime,item.extension,item.protocol.toLowerCase()==='https'?'✓':'',item.ip||'',item.time];
  values.forEach((value,index)=>{const cell=document.createElement('td');cell.title=String(value??''); if(index===0){const button=document.createElement('button');button.className='row-open';button.textContent=String(value);button.setAttribute('aria-label',`요청 ${value} 상세 보기`);cell.append(button);}else cell.textContent=String(value??'');row.append(cell);});
  row.addEventListener('click',()=>selectServerItem(item)); fragment.append(row); }
+ if(!serverItems.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=12;cell.className='empty';cell.textContent=$('searchError').textContent?'검색 요청을 완료하지 못했습니다.':'조건에 맞는 기록이 없습니다.';row.append(cell);fragment.append(row);}
  $('rows').replaceChildren(fragment); $('page').textContent=`검색 결과 ${serverTotal}개 · ${serverPages?serverPage+1:0}/${serverPages} 페이지`; $('prev').disabled=serverPage===0; $('next').disabled=serverPage+1>=serverPages;
 }
 async function selectServerItem(item) {
+ const cachedMessages=serverMessageCache.get(item._serverId);
  selected={item,messages:{request:{text:'요청 없음',bytes:null,displayOnly:true},response:{text:'응답 없음',bytes:null,displayOnly:true}}};
  $('selection').textContent=`${item.method} ${item.url}`; $('requestMode').value='Pretty';$('responseMode').value='Pretty';$('detail').hidden=false;renderRows();$('request').textContent='불러오는 중…';$('response').textContent='불러오는 중…';
  const current=selected;
- for(const name of ['request','response']) try {const response=await fetch(`/api/diag/burp-history/items/${encodeURIComponent(item._serverId)}/${name}`,{credentials:'include'}); if(response.status===404)continue; if(!response.ok)throw new Error(serverError(response)); const bytes=new Uint8Array(await response.arrayBuffer()); let message; try{message={text:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes),bytes};}catch{message={text:`바이너리 데이터(${bytes.length}바이트, 표시 안 함)`,bytes,displayOnly:true};} current.messages[name]=message;} catch(error){current.messages[name]={text:error.message,bytes:null,displayOnly:true};}
- if(selected===current)renderDetail();
+ if(cachedMessages){current.messages=cachedMessages;$('status').textContent='패킷 상세 캐시 사용';}
+ else {for(const name of ['request','response']) try {const response=await fetch(`/api/diag/burp-history/items/${encodeURIComponent(item._serverId)}/${name}`,{credentials:'include'}); if(response.status===404)continue; if(!response.ok)throw new Error(serverError(response)); const bytes=new Uint8Array(await response.arrayBuffer()); let message; try{message={text:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes),bytes};}catch{message={text:`바이너리 데이터(${bytes.length}바이트, 표시 안 함)`,bytes,displayOnly:true};} current.messages[name]=message;} catch(error){current.messages[name]={text:error.message,bytes:null,displayOnly:true};}
+   const cacheable=Object.values(current.messages).every(message=>!message.bytes||message.bytes.byteLength<=1_000_000);
+   if(cacheable){serverMessageCache.set(item._serverId,current.messages);while(serverMessageCache.size>12)serverMessageCache.delete(serverMessageCache.keys().next().value);}
+ }
+ if(selected===current){renderDetail();if(serverMode){const match=$('request').querySelector('mark')||$('response').querySelector('mark');match?.scrollIntoView({block:'center'});}}
 }
 async function uploadToServer(files) {
  const CHUNK_SIZE=80_000_000, failures=[];
@@ -553,14 +604,18 @@ async function uploadToServer(files) {
    serverSources.set(result.id,{id:result.id,originalFilename:file.name,status:result.status});if(result.status==='PARSING')pollServerSource(result.id);
   }catch(error){failures.push(`${file.name}: ${error.message||'실패'}`);}
  }
- await refreshServerSources(); await loadServerItems();
+ invalidateServerCaches(); await refreshServerSources(); await loadServerItems();
  if(failures.length)$('status').textContent=`업로드 실패 ${failures.length}건: ${failures.join(' / ')}`;
 }
-function pollServerSource(id){if(serverPollers.has(id))return;const timer=setInterval(async()=>{try{const source=await(await serverFetch(`/api/diag/burp-history/sources/${encodeURIComponent(id)}`)).json();serverSources.set(id,source);if(source.status!=='PARSING'){clearInterval(timer);serverPollers.delete(id);refreshServerSources();loadServerItems();}}catch(error){clearInterval(timer);serverPollers.delete(id);$('status').textContent=error.message;}},2500);serverPollers.set(id,timer);}
-async function refreshServerSources(){try{const sources=await(await serverFetch('/api/diag/burp-history/sources')).json();sources.forEach(source=>{serverSources.set(source.id,source);if(source.status==='PARSING')pollServerSource(source.id);});const box=$('serverSources');box.hidden=false;box.replaceChildren(...(sources.length?sources.map(source=>{const row=document.createElement('p'),del=document.createElement('button');row.textContent=`${source.originalFilename} · ${source.status==='PARSING'?'⟳ ':''}${source.status} · ${source.itemCount||0}건 · ${source.uploadedAt||''} `;del.textContent='삭제';let armed=false;del.addEventListener('click',async()=>{if(!armed){armed=true;del.textContent='다시 눌러 삭제';setTimeout(()=>{armed=false;del.textContent='삭제';},4000);return;}try{await serverFetch(`/api/diag/burp-history/sources/${encodeURIComponent(source.id)}`,{method:'DELETE'});clearInterval(serverPollers.get(source.id));serverPollers.delete(source.id);await refreshServerSources();await loadServerItems();}catch(error){$('status').textContent=error.message;}});row.append(del);return row;}):[Object.assign(document.createElement('p'),{textContent:'서버에 저장된 파일이 없습니다.'})]));}catch(error){$('status').textContent=error.message;}}
-function setHistoryMode(server){serverMode=server;$('modeLocal').checked=!server;$('modeServer').checked=server;$('localControls').hidden=server;$('serverControls').hidden=!server;$('paste').hidden=server;$('clear').hidden=server;$('pathsBtn').hidden=server;$('bambdaBtn').hidden=server;$('inspect').textContent=server?'소스 조회':'조회';$('fileGroups').hidden=server;$('serverSources').hidden=!server;$('selectAllFiles').hidden=server;$('deselectAllFiles').hidden=server;$('deleteFiles').hidden=server;$('searchError').textContent='';if(server){serverPage=0;refreshServerSources();loadServerItems();}else{selected=null;$('detail').hidden=true;refreshDerivedState();}}
+function pollServerSource(id){if(serverPollers.has(id))return;const timer=setInterval(async()=>{try{const source=await(await serverFetch(`/api/diag/burp-history/sources/${encodeURIComponent(id)}`)).json();serverSources.set(id,source);if(source.status!=='PARSING'){clearInterval(timer);serverPollers.delete(id);invalidateServerCaches();refreshServerSources();loadServerItems();}}catch(error){clearInterval(timer);serverPollers.delete(id);$('status').textContent=error.message;}},2500);serverPollers.set(id,timer);}
+async function refreshServerSources(){invalidateServerCaches();try{const sources=await(await serverFetch('/api/diag/burp-history/sources')).json();sources.forEach(source=>{serverSources.set(source.id,source);if(source.status==='PARSING')pollServerSource(source.id);});const box=$('serverSources');box.hidden=false;box.replaceChildren(...(sources.length?sources.map(source=>{const row=document.createElement('p'),del=document.createElement('button');row.textContent=`${source.originalFilename} · ${source.status==='PARSING'?'⟳ ':''}${source.status} · ${source.itemCount||0}건 · ${source.uploadedAt||''} `;del.textContent='삭제';let armed=false;del.addEventListener('click',async()=>{if(!armed){armed=true;del.textContent='다시 눌러 삭제';setTimeout(()=>{armed=false;del.textContent='삭제';},4000);return;}try{await serverFetch(`/api/diag/burp-history/sources/${encodeURIComponent(source.id)}`,{method:'DELETE'});clearInterval(serverPollers.get(source.id));serverPollers.delete(source.id);invalidateServerCaches();await refreshServerSources();await loadServerItems();}catch(error){$('status').textContent=error.message;}});row.append(del);return row;}):[Object.assign(document.createElement('p'),{textContent:'서버에 저장된 파일이 없습니다.'})]));}catch(error){$('status').textContent=error.message;}}
+function setHistoryMode(server){serverMode=server;$('modeLocal').checked=!server;$('modeServer').checked=server;$('localControls').hidden=server;$('serverControls').hidden=!server;$('paste').hidden=server;$('clear').hidden=server;$('pathsBtn').hidden=server;$('bambdaBtn').hidden=server;$('inspect').textContent=server?'소스 조회':'조회';$('fileGroups').hidden=server;$('serverSources').hidden=!server;$('selectAllFiles').hidden=server;$('deselectAllFiles').hidden=server;$('deleteFiles').hidden=server;$('searchError').textContent='';if(server){serverPage=0;refreshServerSources();loadServerItems();}else{serverRequestController?.abort();serverRequestVersion++;$('status').classList.remove('busy');selected=null;$('detail').hidden=true;refreshDerivedState();}}
 $('modeLocal').addEventListener('change',()=>setHistoryMode(false));$('modeServer').addEventListener('change',()=>setHistoryMode(true));
-for(const id of ['serverQ','serverBodyQ','serverHost','serverMethod','serverStatus','serverMime','serverExtension','serverProtocol'])$(id).addEventListener('input',()=>{serverPage=0;clearTimeout(window.serverSearchTimer);window.serverSearchTimer=setTimeout(loadServerItems,250);});
+const serverSearchButton=document.createElement('button');serverSearchButton.id='serverSearchButton';serverSearchButton.type='button';serverSearchButton.className='primary';serverSearchButton.textContent='검색';$('serverBodyQ').parentElement.after(serverSearchButton);
+serverSearchButton.addEventListener('click',()=>{serverPage=0;loadServerItems({submit:true});});
+for(const id of ['serverQ','serverBodyQ'])$(id).addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();serverPage=0;loadServerItems({submit:true});}});
+for(const id of ['serverQ','serverBodyQ'])$(id).addEventListener('input',()=>{serverPage=0;serverQueryDirty=true;serverRequestController?.abort();serverRequestVersion++;$('status').classList.remove('busy');$('status').textContent='입력 대기 중 · Enter 또는 검색 버튼으로 조회';});
+for(const id of ['serverHost','serverMethod','serverStatus','serverMime','serverExtension','serverProtocol'])$(id).addEventListener('change',()=>{serverPage=0;loadServerItems();});
 $('serverRegex').addEventListener('change',()=>{serverPage=0;loadServerItems();});
 $('serverSize').addEventListener('change',()=>{serverSize=Number($('serverSize').value);serverPage=0;loadServerItems();});
 $('bambdaBtn').addEventListener('click',()=>$('bambdaDialog').showModal());
@@ -660,7 +715,7 @@ $('drop').addEventListener('drop', e => { e.preventDefault(); $('drop').classLis
 function onSearchChange() { if (serverMode) { serverPage=0; loadServerItems(); } else { applyFilters(); if (!$('detail').hidden) renderDetail(); } }
 $('search').addEventListener('input',onSearchChange); $('searchRegex').addEventListener('change',onSearchChange); $('searchCase').addEventListener('change',onSearchChange); $('filter').addEventListener('change',applyFilters);
 $('mimeFilters').addEventListener('change',applyFilters); $('statusCategories').addEventListener('change',applyFilters); $('hiddenExtensions').addEventListener('input',applyFilters);
-$('prev').addEventListener('click', () => { if(serverMode) serverPage--; else page--; renderRows(); }); $('next').addEventListener('click', () => { if(serverMode) serverPage++; else page++; renderRows(); });
+$('prev').addEventListener('click', () => { if(serverMode){serverPage--;loadServerItems();} else {page--;renderRows();} }); $('next').addEventListener('click', () => { if(serverMode){serverPage++;loadServerItems();} else {page++;renderRows();} });
 document.querySelectorAll('thead th').forEach((th, index) => {
   const column = sortableColumns[index];
   if (column) th.addEventListener('click', () => {
@@ -699,14 +754,18 @@ try {
 const columnElements = DEFAULT_COLUMN_WIDTHS.map(() => document.createElement('col'));
 $("historyColumns").replaceChildren(...columnElements);
 function applyColumnWidths() {
-  columnWidths.forEach((width, index) => { columnElements[index].style.width = `${width}px`; });
+  const tableWrap=$('historyTable').parentElement, total=columnWidths.reduce((sum,width)=>sum+width,0), extra=Math.max(0,tableWrap.clientWidth-total);
+  const effective=[...columnWidths]; effective[3]+=extra;
+  effective.forEach((width,index)=>{columnElements[index].style.width=`${width}px`;});
   const table = $('historyTable');
-  table.style.width = `${columnWidths.reduce((sum, width) => sum + width, 0)}px`;
-  table.style.setProperty('--history-left-2', `${columnWidths[0]}px`);
-  table.style.setProperty('--history-left-3', `${columnWidths[0] + columnWidths[1]}px`);
-  table.style.setProperty('--history-left-4', `${columnWidths[0] + columnWidths[1] + columnWidths[2]}px`);
+  table.style.minWidth='100%';
+  table.style.width = `${Math.max(total,tableWrap.clientWidth)}px`;
+  table.style.setProperty('--history-left-2', `${effective[0]}px`);
+  table.style.setProperty('--history-left-3', `${effective[0]+effective[1]}px`);
+  table.style.setProperty('--history-left-4', `${effective[0]+effective[1]+effective[2]}px`);
 }
 applyColumnWidths();
+new ResizeObserver(applyColumnWidths).observe($('historyTable').parentElement);
 for (const name of ['request','response']) $(name+'Mode').addEventListener('change',renderDetail);
 const wordlist = () => paths.join('\n')+'\n';
 const clipboardWordlist = () => paths.join('\r\n')+'\r\n';
