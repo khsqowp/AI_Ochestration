@@ -45,4 +45,11 @@ public record TradingState(
   public static TradingState empty() {
     return new TradingState(Map.of(), List.of(), 0, 0, 0, 0, 0, null, 0, 0, List.of(), false, Map.of());
   }
+
+  public TradingState truncated() {
+    return new TradingState(positions, TradingStateTruncation.tail(tradeLog, 300), cumulativeFundingUsdt,
+        cumulativeFeeUsdt, cumulativePricePnlUsdt, unrealizedPricePnlUsdt, realizedPnlUsdt, inceptionTs,
+        totalCapitalUsdt, totalPnlUsdt, TradingStateTruncation.tail(equityHistory, 5_000), tradingHalted,
+        TradingStateTruncation.tails(positionHistory, 2_000));
+  }
 }

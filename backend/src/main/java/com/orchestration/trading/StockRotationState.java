@@ -77,4 +77,12 @@ public record StockRotationState(
         Map.of(), 0, 0, 0, 0, 0, 0, 0, List.of(), List.of(), List.of(), List.of(), null, null, false,
         null, List.of(), List.of(), List.of(), Map.of(), null, 0, null, null);
   }
+
+  public StockRotationState truncated() {
+    return new StockRotationState(symbolNames, realizedPnl, unrealizedPnl, equity, budget, entryValue, deployedValue,
+        returnPct, heldSymbols, targetBasket, pendingSells, pendingBuys, lastPlanDate, lastRebalanceDate, regimeCash,
+        broker, TradingStateTruncation.tail(tradeLog, 300), TradingStateTruncation.tail(equityHistory, 5_000),
+        equityHistoryDaily, TradingStateTruncation.tails(positionHistory, 2_000), consumedControlNonce,
+        consecutiveCycleFailures, lastCycleError, lastCycleErrorTs);
+  }
 }

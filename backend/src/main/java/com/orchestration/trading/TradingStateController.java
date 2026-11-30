@@ -28,6 +28,6 @@ public class TradingStateController {
     if (!Files.exists(statePath)) {
       return TradingState.empty();
     }
-    return objectMapper.readValue(Files.readString(statePath), TradingState.class);
+    return objectMapper.readValue(Files.readString(statePath), TradingState.class).truncated();
   }
 }

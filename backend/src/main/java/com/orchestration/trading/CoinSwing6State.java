@@ -42,4 +42,10 @@ public record CoinSwing6State(
   public static CoinSwing6State empty() {
     return new CoinSwing6State(Map.of(), List.of(), 0, 0, 0, null, List.of(), List.of(), Map.of());
   }
+
+  public CoinSwing6State truncated() {
+    return new CoinSwing6State(positions, TradingStateTruncation.tail(tradeLog, 300), cumulativeRealizedPnlUsdt,
+        equityUsdt, unrealizedPnlUsdt, inceptionTs, TradingStateTruncation.tail(equityHistory, 5_000),
+        equityHistoryDaily, TradingStateTruncation.tails(positionHistory, 2_000));
+  }
 }

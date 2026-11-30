@@ -29,6 +29,6 @@ public class CoinSwing6StateController {
     if (!Files.exists(statePath)) {
       return CoinSwing6State.empty();
     }
-    return objectMapper.readValue(Files.readString(statePath), CoinSwing6State.class);
+    return objectMapper.readValue(Files.readString(statePath), CoinSwing6State.class).truncated();
   }
 }

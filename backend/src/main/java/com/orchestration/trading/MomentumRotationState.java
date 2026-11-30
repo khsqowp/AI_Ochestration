@@ -85,4 +85,12 @@ public record MomentumRotationState(
     return new MomentumRotationState(
         Map.of(), List.of(), "paper", 0, 0, 0, 0, 0, 0, 0, false, null, null, null, null, null, List.of(), List.of(), Map.of(), null);
   }
+
+  public MomentumRotationState truncated() {
+    return new MomentumRotationState(positions, TradingStateTruncation.tail(tradeLog, 300), mode, equityUsdt,
+        cumulativeRealizedPnlUsdt, cumulativeFeeUsdt, unrealizedPnlUsdt, drawdown, hwmUsdt, inceptionEquityUsdt,
+        halted, broker, inceptionTs, lastRebalanceTs, nextRebalanceTs, rebalanceEveryDays,
+        TradingStateTruncation.tail(equityHistory, 5_000), equityHistoryDaily,
+        TradingStateTruncation.tails(positionHistory, 2_000), consumedControlNonce);
+  }
 }

@@ -43,6 +43,7 @@ public class MomentumRotationStateController {
     } else {
       state = objectMapper.readValue(Files.readString(statePath), MomentumRotationState.class);
     }
+    state = state.truncated();
     ObjectNode result = objectMapper.valueToTree(state);
     var account = binance.account();
     result.put("accountStale", account.path("accountStale").asBoolean(true));

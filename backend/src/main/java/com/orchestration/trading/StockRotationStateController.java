@@ -33,12 +33,12 @@ public class StockRotationStateController {
 
   @GetMapping("/kr/state")
   public StockRotationState kr() throws IOException {
-    return read(krPath);
+    return readRaw(krPath).truncated();
   }
 
   @GetMapping("/us/state")
   public StockRotationState us() throws IOException {
-    return read(usPath);
+    return readRaw(usPath).truncated();
   }
 
   @GetMapping("/kr/summary")
@@ -52,10 +52,10 @@ public class StockRotationStateController {
   }
 
   private StockRotationSummary summary(Path path) throws IOException {
-    return Files.exists(path) ? StockRotationSummary.from(read(path)) : StockRotationSummary.empty();
+    return Files.exists(path) ? StockRotationSummary.from(readRaw(path)) : StockRotationSummary.empty();
   }
 
-  private StockRotationState read(Path path) throws IOException {
+  private StockRotationState readRaw(Path path) throws IOException {
     if (!Files.exists(path)) {
       return StockRotationState.empty();
     }
