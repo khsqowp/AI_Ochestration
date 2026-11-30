@@ -8,6 +8,13 @@ type UpdateGroup = {
 // Public-facing product updates, kept separate from private task execution history.
 const updates: UpdateGroup[] = [
   {
+    date: '2026-11-30',
+    items: [
+      '웹 보안 헤더 점검 도구에 선택한 헤더 누락 여부를 찾는 Burp Bambda 필터 생성 기능 추가',
+      '브라우저 확대 시 스마트 디코더·디코더 트리·해시·JWT 도구 입력 영역이 눌려 사용하기 어려워지는 문제 수정',
+    ],
+  },
+  {
     date: '2026-11-29',
     items: [
       '프롬프트 인젝션 테스트 도구 신규 추가 (Jailbreak, 시스템 프롬프트 추출, 간접 인젝션 등 5개 카테고리)',
@@ -15,13 +22,6 @@ const updates: UpdateGroup[] = [
       '클릭재킹 PoC를 실제 오버레이/드래그/더블클릭 템플릿으로 재구성, OAuth redirect_uri·CORS·파일 업로드 점검 항목 추가',
       'JWT 위조 도구에 jku/x5u, embedded jwk 공격 시나리오 추가, SAML 분석기에 서명 제거·XML 주석 변형 추가',
       'Nuclei/Burp/sqlmap/ffuf/hashcat/curl/PowerShell 등 치트시트 커맨드 옵션 다수 보강, 기술스택 지문 항목 확대',
-      'Burp History 뷰어 레이아웃 밀도 개선(불필요한 여백 축소) 및 브라우저 저장소 기반 기록 누적 저장 추가 — 새로고침·재방문해도 기록 유지, 전체 삭제 버튼 추가',
-      'Burp History 뷰어를 실제 Burp Suite UI에 맞춰 재구성 — 다크 테마, Params/Extension/Title/Notes/TLS/IP/Cookies 등 컬럼 확충, 정렬·컬럼너비 조절, Pretty/Raw/Hex/Render 보기, MIME·확장자·상태 필터 추가(Listener port 등 Save items XML에 없는 값은 표시하지 않음)',
-      '진단 도구 페이지 상단 여백 축소, Burp History 뷰어 화이트 테마로 재변경',
-      'Burp History 뷰어에 다중 파일 불러오기, 불러온 파일별 조회·선택 삭제 팝업 추가, 여러 파일 중 일부 파싱 실패 시 어느 파일인지 표시',
-      'Burp History 뷰어에 "서버" 모드 추가 — GB급 Save items XML을 서버에 업로드해 계정으로 어디서든 조회(기존 로컬/오프라인 모드는 그대로 유지)',
-      'Burp History 서버 모드: 80MB 넘는 파일은 자동 분할 업로드(청크)로 전환해 대용량 업로드 실패 문제 해결, 여러 파일에 걸친 중복 요청은 최신 내용으로 병합, 업로드 중단 시 자동 정리',
-      'Burp History 뷰어 수정: Request/Response 패널이 긴 URL 때문에 한쪽으로 쏠리던 레이아웃 버그 수정, 중복 제거 URL 경로 목록을 버튼+팝업으로 이동, 중복 판정 기준을 request/response 완전 동일로 교정(기존엔 같은 초에 같은 URL이면 내용이 달라도 합쳐질 수 있었음), 서버 모드 검색에 정규식 지원 추가, 로컬 모드에 JS 표현식 기반 "Bambda 필터" 추가',
     ],
   },
   {
@@ -65,13 +65,6 @@ const updates: UpdateGroup[] = [
     ],
   },
   {
-    date: '2026-10-30',
-    items: [
-      'Burp History 뷰어 iframe 클립보드 권한 허용 및 복사 버튼 폴백 수정',
-      'Burp History 뷰어에 클립보드 붙여넣기·입력 영역 크기 조절 추가, 복사 줄바꿈 오류 수정',
-    ],
-  },
-  {
     date: '2026-10-28',
     items: [
       '에러 페이지 핑거프린트 도구에 리눅스/윈도우 curl 명령 전환 체크박스 추가',
@@ -82,7 +75,7 @@ const updates: UpdateGroup[] = [
     items: [
       '정보 소스가 7회 연속 콘텐츠 없이 실패하면 자동 비활성화하도록 개선',
       'HAR 분석에서 콘솔로 바로 넘겨 암호 진단 명령을 실행하는 타일 추가',
-      '노트북·경로 트리·소스 레지스트리 화면 UI 개선',
+      '노트북·경로 트리 화면 UI 개선',
     ],
   },
   {
@@ -98,7 +91,7 @@ const updates: UpdateGroup[] = [
       '진단 도구 9종 레이아웃·UX 재설계(중복 헤더 제거, 결과 영역 확장)',
       '진단 도구에 기본 에러 페이지 탐지, 오류 유발 요청 빌더 추가',
       '에러 페이지 탐지 도구 미리보기 패널 스크롤 고정',
-      'Burp Comparer·History 뷰어, 경로 트리 분석 도구 3종 라이트 애플 스타일로 리스킨',
+      'Burp Comparer와 경로 트리 분석 도구 3종 라이트 애플 스타일로 리스킨',
       '사이트 전체 애플 스타일 리스킨 및 선별적 모션 적용',
     ],
   },
@@ -119,7 +112,7 @@ const updates: UpdateGroup[] = [
       '웹쉘 레퍼런스에 업로드 필터 우회용 위장 포맷(HTML/PDF/DOCX/TXT/MD/JPG/JPEG/MKV/MP4) 추가',
       '역쉘, Git·시크릿 노출 점검, 클라우드 스토리지 버킷 권한 점검, OS Command Injection, DNS 테이크오버 점검 도구 추가',
       '펜테스트 도구 카테고리를 네트워크 정찰/웹 공격·퍼징/인증·크리덴셜 공격/내부망(AD·SMB)/익스플로잇 프레임워크 5개로 분리',
-      '표준 도구(TOOL)·OS 명령어(OS) 섹션 구분 라벨 추가, Burp Comparer·History 뷰어를 상단 분석 도구로 재배치',
+      '표준 도구(TOOL)·OS 명령어(OS) 섹션 구분 라벨 추가, Burp Comparer를 상단 분석 도구로 재배치',
       '오마카세 131개 문서를 검색엔진이 읽을 수 있는 정적 페이지(/omakase/문서별 URL)로 전환, sitemap.xml·robots.txt·검색엔진 소유권 인증 추가',
     ],
   },
@@ -149,7 +142,6 @@ const updates: UpdateGroup[] = [
       '폐쇄망에서 사용하는 해시 분석 도구 추가: 사전·브루트포스 대조와 일괄 처리 지원',
       'HAR 엔드포인트·JavaScript 경로 트리·공통 경로 체크리스트를 각각 독립 도구로 분리',
       '공통 경로 체크리스트에 카테고리별 일괄 선택과 Intruder용 목록 생성 추가, 경로 트리에 제외 키워드 필터 추가',
-      '사용량 화면에서 저장된 비용과 미산정 사용량을 함께 계산하도록 비용 집계 오류 수정',
     ],
   },
   {
@@ -177,7 +169,7 @@ const updates: UpdateGroup[] = [
     date: '2026-10-08',
     items: [
       '복합 인코딩을 단계별로 확인하는 트리형 디코더 추가',
-      '여러 해시 일괄 처리와 Burp History 분석 도구 추가',
+      '여러 해시를 한 번에 처리하는 기능 추가',
       'Burp Comparer의 JSON·XML 자동 포맷 및 비교 오류 수정',
     ],
   },
