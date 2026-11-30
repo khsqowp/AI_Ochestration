@@ -27,6 +27,7 @@ import { ModernStackReconBuilder } from '../payloads/modernStackRecon'
 import { HttpSmugglingBuilder } from '../payloads/httpSmuggling'
 import { ErrorInducerBuilder } from '../payloads/errorInducer'
 import { CorsMisconfigBuilder } from '../payloads/corsMisconfig'
+import { HeaderSecurityCheckBuilder } from '../payloads/headerSecurityCheck'
 import { FileUploadPayloadBuilder } from '../payloads/fileUploadPayloads'
 import { JwtForgeBuilder } from '../payloads/jwtForge'
 import { OAuthSsoBuilder } from '../payloads/oauthSso'
@@ -70,6 +71,7 @@ const PAYLOAD_BUILDERS: Record<string, ComponentType> = {
   'http-smuggling': HttpSmugglingBuilder,
   'error-inducer': ErrorInducerBuilder,
   'cors-misconfig': CorsMisconfigBuilder,
+  'header-security-check': HeaderSecurityCheckBuilder,
   'file-upload-payloads': FileUploadPayloadBuilder,
   'jwt-forge': JwtForgeBuilder,
   'oauth-sso-payloads': OAuthSsoBuilder,

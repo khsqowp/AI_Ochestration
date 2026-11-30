@@ -129,6 +129,10 @@ export const CHEATSHEET_CATEGORIES: CheatSheetCategory[] = [
         note: 'Origin 반사·null Origin·서브도메인 우회·credentials 노출 여부를 확인하는 curl 명령을 생성합니다.',
       },
       {
+        id: 'header-security-check', name: '웹 헤더 보안 점검 (Bambda)', base: '', options: [],
+        note: 'CSP·HSTS·X-Content-Type-Options 등 필수 보안 헤더가 빠진 응답을 찾는 Burp Bambda 필터를 생성합니다. 호스트·하위 도메인 여부·점검할 헤더를 고르면 Burp Proxy/Logger에 바로 붙여넣을 수 있는 Bambda 코드가 나옵니다.',
+      },
+      {
         id: 'file-upload-payloads', name: '파일 업로드 취약점 페이로드', base: '', options: [],
         note: '확장자 우회, MIME/Content-Type 스푸핑, 매직바이트 폴리글랏, ZIP Slip, ImageTragick 페이로드 예시를 제공합니다.',
       },
