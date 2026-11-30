@@ -91,6 +91,8 @@ export type CoinSwing6Position = { side: 'long' | 'short'; entryPrice: number; n
 export type CoinSwing6State = { positions: Record<string, CoinSwing6Position>; tradeLog: TradingLogEntry[]; cumulativeRealizedPnlUsdt: number; equityUsdt: number; unrealizedPnlUsdt: number; inceptionTs: string | null; equityHistory: TradingEquityPoint[]; equityHistoryDaily: ChartPoint[]; positionHistory: Record<string, UsdtPositionPoint[]> }
 export type CoinStrategyReturn = { strategyId: string; name: string; returnPct: number }
 export type CoinStrategyReturnsState = { updatedAt: string | null; symbols: string[]; strategies: CoinStrategyReturn[] }
+export type VolregR1State = { regimeState: number; regimeStateAsofDate: string | null; executedWeights: Record<string, number>; cashUsd: number; holdings: Record<string, number>; navUsd: number; lastSignalDate: string | null; lastRebalanceDate: string | null; pendingTargetState: number | null; spreadHistory: { date: string; vixClose: number; rv20: number; spread: number; state: number }[]; tradeLog: Record<string, unknown>[]; equityHistory: { ts: string; nav: number; spyNav: number }[] }
+export type Em10State = { navUsd: number; holdings: Record<string, number>; equityHistory: { ts: string; nav: number; spyNav: number }[]; tradeLog: Record<string, unknown>[]; lastSignalDate: string | null; lastRebalanceDate: string | null }
 
 export type RealTradingTab = 'trading' | 'momentum-rotation-trading'
 export type PaperTradingTab = 'kr-trading' | 'us-trading'

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Globe2, Landmark, TrendingUp, X } from 'lucide-react'
 import type {
-  ChartPoint, CoinStrategyReturnsState, MomentumRotationState,
+  ChartPoint, CoinStrategyReturnsState, Em10State, MomentumRotationState,
   PaperTradingTab, RealTradingTab, StockRotationState, TradingPeriod, TradingState,
+  VolregR1State,
 } from '../lib/types'
 import {
   ROTATION_MARKETS, TRADING_PERIOD_DAYS, TRADING_PERIOD_LABEL, TRADING_PERIOD_ORDER,
@@ -11,7 +12,7 @@ import {
 import { BotStatusPill, ErrorBoundary, type BotTone } from '../components/shared'
 
 /** TradingView 식 확대/이동 차트. 휠로 커서 위치 기준 확대·축소, 드래그로 좌우 이동, 호버 시 값 툴팁 표시. */
-function EquityLineChart({ points, formatValue, resetKey }: { points: ChartPoint[]; formatValue: (value: number) => string; resetKey?: string | number }) {
+function EquityLineChart({ points, formatValue, resetKey, comparisonPoints }: { points: ChartPoint[]; formatValue: (value: number) => string; resetKey?: string | number; comparisonPoints?: ChartPoint[] }) {
   const svgRef = useRef<SVGSVGElement>(null)
   const dragRef = useRef<{ x: number; domain: [number, number] } | null>(null)
   const [domain, setDomain] = useState<[number, number]>([0, Math.max(points.length - 1, 1)])
@@ -67,13 +68,15 @@ function EquityLineChart({ points, formatValue, resetKey }: { points: ChartPoint
   const [startIndex, endIndex] = clampChartDomain(domain[0], domain[1], points.length)
   const span = Math.max(endIndex - startIndex, 1)
   const visible = points.slice(startIndex, endIndex + 1)
-  const values = visible.map(point => point.value)
+  const comparisonVisible = comparisonPoints?.slice(startIndex, endIndex + 1) ?? []
+  const values = [...visible.map(point => point.value), ...comparisonVisible.map(point => point.value)]
   const min = Math.min(...values, 0)
   const max = Math.max(...values, 0)
   const range = max - min || 1
   const toX = (index: number) => plotLeft + ((index - startIndex) / span) * (plotRight - plotLeft)
   const toY = (value: number) => plotBottom - ((value - min) / range) * (plotBottom - plotTop)
   const path = visible.map((point, i) => `${i === 0 ? 'M' : 'L'} ${toX(startIndex + i).toFixed(2)} ${toY(point.value).toFixed(2)}`).join(' ')
+  const comparisonPath = comparisonVisible.map((point, i) => `${i === 0 ? 'M' : 'L'} ${toX(startIndex + i).toFixed(2)} ${toY(point.value).toFixed(2)}`).join(' ')
   const zeroY = toY(0)
   const last = visible[visible.length - 1].value
   const yTicks = [0, 1, 2, 3].map(i => min + (range * i) / 3)
@@ -117,6 +120,7 @@ function EquityLineChart({ points, formatValue, resetKey }: { points: ChartPoint
       </g>)}
       {min < 0 && max > 0 && <line x1={plotLeft} y1={zeroY} x2={plotRight} y2={zeroY} className="chart-zero-line"/>}
       <path d={path} className={`chart-line ${last >= 0 ? 'positive' : 'negative'}`} fill="none"/>
+      {comparisonPath && <path d={comparisonPath} className="chart-line comparison" fill="none"/>}
       {xTicks.map((tick, i) => <text key={i} x={tick.x} y={height - 6} textAnchor={tick.anchor} className="chart-axis-label">{tick.label}</text>)}
       {hover && hoveredPoint && <g>
         <line x1={hover.x} y1={plotTop} x2={hover.x} y2={plotBottom} className="chart-hover-line"/>
@@ -690,6 +694,66 @@ export function CoinSwing6Dashboard({ onClose, embedded }: { onClose?: () => voi
       </article>)}
     </div>}
     {data?.updatedAt && <p className="coin-strategy-updated">데이터 갱신 {new Date(data.updatedAt).toLocaleString('ko-KR')}</p>}
+  </Wrap>
+}
+
+function StateTradeLog({ entries }: { entries: Record<string, unknown>[] }) {
+  return <div className="usage-table"><b>최근 거래 기록</b>{entries.length === 0 ? <p className="empty-state">아직 기록이 없습니다.</p> : entries.slice(-10).reverse().map((entry, i) => <article key={i}><small>{Object.entries(entry).map(([key, value]) => `${key}: ${String(value)}`).join(' · ')}</small></article>)}</div>
+}
+
+function StrategyStateView({ nav, holdings, history, log }: { nav: number; holdings: Record<string, number>; history: { ts: string; nav: number; spyNav: number }[]; log: Record<string, unknown>[] }) {
+  const points = history.map(p => ({ ts: p.ts, value: p.nav }))
+  const comparison = history.map(p => ({ ts: p.ts, value: p.spyNav }))
+  return <>
+    <div className="coin-strategy-board-head"><span>현재 NAV</span><b className="metric-value">${nav.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
+    <div className="usage-table"><b>보유 수량</b>{Object.keys(holdings).length === 0 ? <p className="empty-state">보유 종목이 없습니다.</p> : Object.entries(holdings).map(([symbol, qty]) => <article key={symbol}><span>{symbol}</span><b>{qty.toLocaleString()}</b></article>)}</div>
+    <b className="chart-section-title">NAV vs SPY 보유</b>
+    {points.length > 1 ? <><EquityLineChart points={filterChartPoints(points, 'all')} comparisonPoints={filterChartPoints(comparison, 'all')} formatValue={value => `$${value.toFixed(2)}`}/><p className="usage-note">실선: 전략 NAV · 비교선: SPY 보유</p></> : <p className="empty-state">차트 기록이 없습니다.</p>}
+    <StateTradeLog entries={log}/>
+  </>
+}
+
+function useTradingState<T>(url: string, failureMessage: string) {
+  const [data, setData] = useState<T | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const load = useCallback(async () => {
+    if (document.hidden) return
+    try {
+      const response = await fetch(url, { credentials: 'include' })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      setData(await response.json() as T)
+      setError(null)
+    } catch { setError(failureMessage) }
+  }, [failureMessage, url])
+  useEffect(() => { load(); const timer = window.setInterval(load, 30000); return () => window.clearInterval(timer) }, [load])
+  return { data, error }
+}
+
+export function VolregR1Dashboard({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
+  const { data, error } = useTradingState<VolregR1State>('/api/trading/volreg-r1/state', 'VOLREG-R1 상태를 불러오지 못했습니다.')
+  const weights = data?.executedWeights ?? {}
+  const holdings = data?.holdings ?? {}
+  return <Wrap embedded={embedded} onClose={onClose} eyebrow="TRADER Q" title="VOLREG-R1 대시보드">
+    <p className="usage-note"><b>실거래 아님 · 가상 장부(paper)</b></p>
+    {error ? <p className="empty-state">{error}</p> : !data ? <p className="empty-state">상태를 불러오는 중…</p> : <>
+      <div className="stats-grid"><div><b>{data.regimeState === 1 ? '위험선호' : data.regimeState === 0 ? '위험회피' : `상태 ${data.regimeState}`}</b><span>레짐 · {data.regimeStateAsofDate ?? '날짜 없음'}</span></div><div><b>${data.navUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><span>가상 계좌 NAV</span></div><div><b>{data.lastSignalDate ?? '—'}</b><span>마지막 신호일</span></div><div><b>{data.lastRebalanceDate ?? '—'}</b><span>마지막 리밸런스일</span></div></div>
+      <div className="usage-table"><b>현재 보유 비중</b>{Object.keys(weights).length ? Object.entries(weights).map(([symbol, weight]) => <article key={symbol}><span>{symbol}</span><b>{(weight * 100).toFixed(1)}% · {holdings[symbol] ?? 0}주</b></article>) : Object.entries(holdings).map(([symbol, qty]) => <article key={symbol}><span>{symbol}</span><b>{qty}주</b></article>)}</div>
+      <b className="chart-section-title">NAV vs SPY 보유</b>
+      {data.equityHistory.length > 1 && <><EquityLineChart points={filterChartPoints(data.equityHistory.map(p => ({ ts: p.ts, value: p.nav })), 'all')} comparisonPoints={filterChartPoints(data.equityHistory.map(p => ({ ts: p.ts, value: p.spyNav })), 'all')} formatValue={value => `$${value.toFixed(2)}`}/><p className="usage-note">실선: 전략 NAV · 비교선: SPY 보유</p></>}
+      <StateTradeLog entries={data.tradeLog}/>
+    </>}
+  </Wrap>
+}
+
+export function Em10Dashboard({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
+  const { data, error } = useTradingState<Em10State>('/api/trading/em10/state', 'EM10 상태를 불러오지 못했습니다.')
+  const empty = !data || (Object.keys(data.holdings).length === 0 && data.equityHistory.length === 0)
+  return <Wrap embedded={embedded} onClose={onClose} eyebrow="TRADER Q" title="EM10 대시보드">
+    {error ? <p className="empty-state">{error}</p> : !data ? <p className="empty-state">상태를 불러오는 중…</p> : empty ? <div className="empty-state">EM10 러너는 아직 라이브로 돌고 있지 않습니다. 사용자 승인 후 시작되면 이 페이지에 자동으로 표시됩니다.</div> : <>
+      <p className="usage-note"><b>실거래 아님 · paper 상태 표시</b></p>
+      <div className="stats-grid"><div><b>${data.navUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><span>가상 계좌 NAV</span></div><div><b>{data.lastSignalDate ?? '—'}</b><span>마지막 신호일</span></div><div><b>{data.lastRebalanceDate ?? '—'}</b><span>마지막 리밸런스일</span></div></div>
+      <StrategyStateView nav={data.navUsd} holdings={data.holdings} history={data.equityHistory} log={data.tradeLog}/>
+    </>}
   </Wrap>
 }
 

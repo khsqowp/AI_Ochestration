@@ -242,6 +242,7 @@
 .chart-line { stroke-width:1.2; }
 .chart-line.positive { stroke:#1e8e5a; }
 .chart-line.negative { stroke:#c0392b; }
+.chart-line.comparison { stroke:#8b6bb3; stroke-dasharray:3 2; }
 .chart-hover-line { stroke:#c9c5d6; stroke-width:1; }
 .chart-hover-dot.positive { fill:#1e8e5a; }
 .chart-hover-dot.negative { fill:#c0392b; }
