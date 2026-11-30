@@ -16,6 +16,8 @@ import { ROUTE_TREE_TOOLS } from '../route-tree-tools'
 import { CurlCommandModeToggle } from '../context/CurlCommandMode'
 import { Soft404AnalyzerModal } from '../panels/Soft404AnalyzerModal'
 import { useAppState } from '../context/AppState'
+import { ExternalSearchBuilder } from '../panels/ExternalSearchBuilder'
+import { findExternalSearchProvider } from '../external-search-builders'
 
 const SPECIAL: Record<string, ComponentType<{ embedded?: boolean }>> = {
   'prompt-injection': PromptInjectionModal,
@@ -38,6 +40,15 @@ export function DiagToolPage() {
 
   if (toolId === 'burp-history-viewer' && !isAdmin) return <Navigate to="/dashboard/diag" replace/>
   if (toolId && ROUTE_TREE_TOOLS.some(item => item.id === toolId)) return <RouteTreeToolPage toolId={toolId}/>
+  if (toolId?.startsWith('web-search-')) {
+    const providerId = toolId.slice('web-search-'.length)
+    const provider = findExternalSearchProvider(providerId)
+    if (!provider) return <Navigate to="/dashboard/diag" replace/>
+    return <div className="page diag-tool-page"><section className="panel-embedded file-explorer external-search-panel">
+      <header className="sheet-header"><div><p className="eyebrow">웹 서비스 검색식 빌더</p><h2 id="external-search-title">{provider.name}</h2></div></header>
+      <ExternalSearchBuilder providerId={providerId}/>
+    </section></div>
+  }
   if (Special) return <div className="page diag-tool-page"><CurlCommandModeToggle/><Special embedded/></div>
   if (tool) return <div className="page diag-tool-page"><CurlCommandModeToggle/><ToolModal tool={tool} embedded/></div>
   return <Navigate to="/dashboard/diag" replace/>

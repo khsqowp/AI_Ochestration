@@ -492,6 +492,29 @@
 .page.llm-page .dolphin-embedded { height: 100% !important; }
 /* 진단 탭: 타일 그리드가 직접 자식(더 이상 embedded 패널 아님) -- 그리드 자체가 남은 높이를 채우고 내부 스크롤 */
 .page.diag-page > .diag-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.diag-service-description { margin:-5px 0 10px; color:#6f6977; font-size:12px; line-height:1.5; }
+.external-search-panel { padding:18px 20px; overflow:auto !important; }
+.external-search-panel .sheet-header { flex:0 0 auto; }
+.external-search-builder { max-width:1080px; width:100%; margin:0 auto; }
+.external-search-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; }
+.external-search-field { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.external-search-field > span,.external-search-checkbox b { color:#4b4654; font-size:12px; font-weight:750; }
+.external-search-field input { width:100%; min-height:40px; padding:9px 11px; border:1px solid #ded9e8; border-radius:9px; background:#fff; color:#3f3b47; font:inherit; font-size:13px; }
+.external-search-field input:focus { outline:2px solid #7667dc; outline-offset:1px; }
+.external-search-field small,.external-search-checkbox small { color:#6f6977; font-size:11px; line-height:1.45; }
+.external-search-checkbox { grid-column:1/-1; display:flex; align-items:flex-start; gap:9px; padding:8px 2px; }
+.external-search-checkbox input { width:18px; height:18px; margin:1px 0 0; accent-color:#7667dc; }
+.external-search-checkbox span { display:flex; flex-direction:column; gap:3px; }
+.external-search-output { margin-top:18px; padding-top:15px; border-top:1px solid #eceaf0; }
+.external-search-output-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; }
+.external-search-output-head > b { color:#4b4654; font-size:13px; }
+.external-search-output-head > div { display:flex; gap:7px; flex-wrap:wrap; }
+.external-search-action { min-height:34px; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:7px 10px; border:0; border-radius:8px; background:#eeecfc; color:#5d50ba; font-size:11.5px; font-weight:750; text-decoration:none; cursor:pointer; }
+.external-search-action:disabled { opacity:.5; cursor:default; }
+.external-search-output pre { min-height:52px; margin:0; padding:13px; overflow:auto; border-radius:10px; background:#27242d; color:#f7f4fb; font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+.external-search-output pre.is-empty { color:#bdb7c8; }
+.external-search-caution { display:flex; flex-direction:column; gap:4px; margin:12px 0 0; padding:11px 12px; border-radius:9px; background:#fff8e9; color:#76551a; font-size:11.5px; line-height:1.5; }
+@media (max-width:640px) { .external-search-fields { grid-template-columns:1fr; } .external-search-output-head { align-items:flex-start; flex-direction:column; } }
 
 /* 진단 도구 상세 페이지: 그리드(.diag-page)는 공용 패딩 유지, 도구 상세만 여백을 줄여 작업공간(iframe/코드뷰 등)을 넓힌다 */
 .page.diag-tool-page { padding:1px 8px 8px; }

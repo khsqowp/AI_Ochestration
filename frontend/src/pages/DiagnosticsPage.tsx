@@ -1,7 +1,7 @@
 import { type ComponentType, type CSSProperties } from 'react'
 import {
   AppWindow, Binary, Bomb, Bug, CloudCog, Compass, Crosshair, Database,
-  FileCode2, FlaskConical, FolderSearch, GitBranch, GitCompare, History,
+  FileCode2, FlaskConical, FolderSearch, GitBranch, GitCompare, Globe, History,
   KeyRound, Layers, Network, Radar, SearchCheck, ServerCog, ServerCrash, SquareTerminal,
   Terminal, Wifi,
 } from 'lucide-react'
@@ -72,6 +72,20 @@ export function DiagnosticsPage() {
           <Link className="diag-tile" to="/dashboard/diag/xss-scout-console">
             <Bug size={20}/><span>XSS 콘솔 스캐너</span>
           </Link>
+        </div>
+      </section>
+
+      <section className="diag-section" style={{ '--diag-accent': '#087f8c' } as CSSProperties}>
+        <h3 className="diag-section-title"><Globe size={14}/>웹 검색 서비스</h3>
+        <p className="diag-service-description">검색 필터를 몰라도 입력값만으로 각 서비스의 검색식이나 API 요청 템플릿을 만듭니다. 검색은 해당 서비스에서 직접 실행됩니다.</p>
+        <div className="diag-tile-grid">
+          {[
+            ['google-dorks', 'Google Dorks'], ['shodan', 'Shodan'], ['publicwww', 'PublicWWW'],
+            ['onyphe', 'ONYPHE'], ['fullhunt', 'FullHunt'], ['vulners', 'Vulners'],
+            ['crtsh', 'crt.sh 인증서 검색'], ['censys', 'Censys'],
+          ].map(([id, name]) => <Link className="diag-tile" key={id} to={`/dashboard/diag/web-search-${id}`}>
+            <Globe size={20}/><span>{name}</span>
+          </Link>)}
         </div>
       </section>
 
