@@ -94,6 +94,10 @@ app:
     maintenance-cron: ${ARCHIVE_MAINTENANCE_CRON:0 0 0 * * SAT}
     # 매일 새벽 5시 -- 자정에 도는 수집/배치 파일 생성 로직과 겹치지 않게 시간을 띄웠다.
     empty-dir-cron: ${ARCHIVE_EMPTY_DIR_CRON:0 0 5 * * *}
+  security-calendar:
+    # 공개 CTF 일정은 앱이 시작된 뒤 한 번 수집하고, 이후 24시간마다 갱신한다.
+    ctf-initial-delay-ms: ${CTF_CALENDAR_INITIAL_DELAY_MS:20000}
+    ctf-sync-delay-ms: ${CTF_CALENDAR_SYNC_DELAY_MS:86400000}
   trading:
     # trading-paper-funding-arb 컨테이너가 공유 볼륨에 쓰는 모의투자 상태 파일 경로.
     state-path: ${TRADING_STATE_PATH:/workspace/trading-state/funding_arb_state.json}

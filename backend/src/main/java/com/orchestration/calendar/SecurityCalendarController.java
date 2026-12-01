@@ -30,9 +30,9 @@ public class SecurityCalendarController {
         .toList();
   }
 
-  record Response(String id, String eventDate, String lastUpdatedDate, SecurityCalendarCategory category, String title, String summary, String sourceName, String sourceUrl) {
+  record Response(String id, String eventDate, String eventEndDate, String lastUpdatedDate, SecurityCalendarCategory category, String title, String summary, String sourceName, String sourceUrl) {
     static Response from(SecurityCalendarEvent event) {
-      return new Response(event.getId().toString(), event.getEventDate().toString(), event.getLastUpdatedDate().toString(), event.getCategory(), event.getTitle(), event.getSummary(), event.getSourceName(), event.getSourceUrl());
+      return new Response(event.getId().toString(), event.getEventDate().toString(), event.getEventEndDate() == null ? null : event.getEventEndDate().toString(), event.getLastUpdatedDate().toString(), event.getCategory(), event.getTitle(), event.getSummary(), event.getSourceName(), event.getSourceUrl());
     }
   }
   record UpdateResponse(String updateDate, String summary, String sourceName, String sourceUrl) {

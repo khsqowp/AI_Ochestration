@@ -67,7 +67,7 @@ export function OfficeDashboard({ recentTasks, taskTracks, archivedCount, pendin
         {isAdmin && (() => { const positions = Object.values(momentumTrading?.broker?.positions ?? momentumTrading?.positions ?? {}); const unrealized = positions.reduce((sum, p) => sum + p.unrealizedPnlUsdt, 0); const equity = momentumTrading?.marginBalance ?? momentumTrading?.broker?.equityUsdt ?? 0; const basis = equity - unrealized; const r = basis > 0 ? unrealized / basis * 100 : 0; const leverageValues = [...new Set(positions.map(p => p.leverage && p.leverage > 0 ? p.leverage : momentumTrading?.broker?.leverage || 4))]; const leverage = leverageValues.length <= 1 ? `${leverageValues[0] || momentumTrading?.broker?.leverage || 4}x` : '혼합 레버리지'; return <button className={`dashboard-tile ${momentumTrading?.halted ? 'tone-deprecated' : 'tone-live'}`} onClick={() => navigate('/dashboard/invest/coin')}><span className="dashboard-tile-icon"><TrendingUp size={19}/></span><b className={momentumTrading ? (r >= 0 ? 'dashboard-positive' : 'dashboard-negative') : ''}>{momentumTrading ? `${r >= 0 ? '+' : ''}${r.toFixed(2)}%` : '-'}</b><span>{momentumTrading?.halted ? '⚠ 코인 정지됨' : `코인 (실거래·${leverage}, 세션)`}</span></button> })()}
         {isAdmin && (() => { const r = krTrading?.returnPct ?? 0; return <button className="dashboard-tile tone-live" onClick={() => navigate('/dashboard/invest/kr')}><span className="dashboard-tile-icon"><Landmark size={19}/></span><b className={krTrading ? (r >= 0 ? 'dashboard-positive' : 'dashboard-negative') : ''}>{krTrading ? `${r >= 0 ? '+' : ''}${r.toFixed(2)}%` : '-'}</b><span>국장 (모의)</span></button> })()}
         {isAdmin && (() => { const r = volregTrading ? (volregTrading.navUsd - 100000) / 100000 * 100 : 0; return <button className="dashboard-tile tone-live" onClick={() => navigate('/dashboard/invest/us-volreg-r1')}><span className="dashboard-tile-icon"><Globe2 size={19}/></span><b className={volregTrading ? (r >= 0 ? 'dashboard-positive' : 'dashboard-negative') : ''}>{volregTrading ? `${r >= 0 ? '+' : ''}${r.toFixed(2)}%` : '-'}</b><span>미장 VOLREG-R1 (모의)</span></button> })()}
-        <button className="dashboard-tile" onClick={() => navigate('/dashboard/calendar')}><span className="dashboard-tile-icon"><CalendarDays size={19}/></span><b>{calendarCount ?? '-'}</b><span>이번 달 보안 일정</span></button>
+        <button className="dashboard-tile" onClick={() => navigate('/dashboard/calendar')}><span className="dashboard-tile-icon"><CalendarDays size={19}/></span><b>{calendarCount ?? '-'}</b><span>이번 달 보안·CTF 일정</span></button>
       </div>
       {activeTasksList.length > 0 && <div className="dashboard-progress">
         {activeTasksList.map(task => {
@@ -94,7 +94,7 @@ export function OfficeDashboard({ recentTasks, taskTracks, archivedCount, pendin
             </ul>}
           </div>
           <div className="dashboard-calendar-half">
-            <b>다가오는 행사·세미나</b>
+            <b>다가오는 행사·세미나·CTF</b>
             {upcomingEvents.length === 0 ? <p className="empty-state">예정된 행사·세미나가 없습니다.</p> : <ul className="dashboard-calendar-list">
               {upcomingEvents.map(item => <li key={item.event.id}><button onClick={() => navigate('/dashboard/calendar')}>
                 <span className="dashboard-calendar-title">{item.event.title}</span>

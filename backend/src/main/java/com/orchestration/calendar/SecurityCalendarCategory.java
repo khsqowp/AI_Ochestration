@@ -1,3 +1,3 @@
 package com.orchestration.calendar;
 
-public enum SecurityCalendarCategory { EVENT, SEMINAR, INCIDENT }
+public enum SecurityCalendarCategory { EVENT, SEMINAR, INCIDENT, CTF }

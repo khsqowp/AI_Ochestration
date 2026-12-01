@@ -4,6 +4,14 @@ import type { SecurityCalendarEntry, SecurityCalendarTimelineEntry } from '../li
 import { CALENDAR_CATEGORY_LABEL } from '../lib/util'
 import { PanelShell } from '../components/shared'
 
+function safeExternalUrl(value: string | null) {
+  if (!value) return null
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : null
+  } catch { return null }
+}
+
 export function SecurityCalendarModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
   const [cursor, setCursor] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
   const [entries, setEntries] = useState<SecurityCalendarEntry[]>([])
@@ -17,7 +25,16 @@ export function SecurityCalendarModal({ onClose, embedded }: { onClose?: () => v
   }, [monthKey])
   useEffect(() => { fetch('/api/security-calendar/timeline', { credentials: 'include' }).then(r => r.ok ? r.json() : []).then(setTimeline) }, [])
   const toggleExpanded = (id: string) => setExpandedIds(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next })
-  const byDate = entries.reduce<Record<string, SecurityCalendarEntry[]>>((acc, entry) => { (acc[entry.eventDate] ??= []).push(entry); return acc }, {})
+  const byDate = entries.reduce<Record<string, SecurityCalendarEntry[]>>((acc, entry) => {
+    const cursor = new Date(`${entry.eventDate}T00:00:00`)
+    const end = new Date(`${entry.eventEndDate || entry.eventDate}T00:00:00`)
+    while (cursor <= end) {
+      const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`
+      ;(acc[key] ??= []).push(entry)
+      cursor.setDate(cursor.getDate() + 1)
+    }
+    return acc
+  }, {})
   const firstWeekday = new Date(cursor.getFullYear(), cursor.getMonth(), 1).getDay()
   const daysInMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate()
   const cells: (number | null)[] = [...Array(firstWeekday).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)]
@@ -25,8 +42,8 @@ export function SecurityCalendarModal({ onClose, embedded }: { onClose?: () => v
   const selectedEntries = selectedDate ? byDate[selectedDate] ?? [] : entries
   return <PanelShell embedded={embedded} className="side-modal calendar-modal">
     <div className="sheet-header"><div><p className="eyebrow">SECURITY OPS</p><h2>보안 캘린더</h2></div>{onClose && <button className="sheet-close" onClick={onClose}><X size={18}/></button>}</div>
-    <p className="source-intro">수집된 사이트 원문에서 AI가 날짜가 명시된 행사·세미나·피해사고만 자동으로 골라 기록합니다.</p>
-    <div className="calendar-legend"><span><i className="calendar-dot event"/> 행사</span><span><i className="calendar-dot seminar"/> 세미나</span><span><i className="calendar-dot incident"/> 피해사고</span></div>
+    <p className="source-intro">보안 행사·피해사고와 Dreamhack·CTFtime의 CTF 일정을 날짜·출처 링크와 함께 자동으로 기록합니다. 일정이 명시되지 않은 대회는 추가하지 않습니다.</p>
+    <div className="calendar-legend"><span><i className="calendar-dot event"/> 행사</span><span><i className="calendar-dot seminar"/> 세미나</span><span><i className="calendar-dot incident"/> 피해사고</span><span><i className="calendar-dot ctf"/> CTF</span></div>
     <div className="calendar-nav">
       <button onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}><ChevronLeft size={16}/></button>
       <b>{cursor.getFullYear()}년 {cursor.getMonth() + 1}월</b>
@@ -48,7 +65,7 @@ export function SecurityCalendarModal({ onClose, embedded }: { onClose?: () => v
       <b>{selectedDate ? `${selectedDate} 일정 (${selectedEntries.length})` : `이번 달 전체 (${entries.length})`}</b>
       {selectedEntries.length === 0 ? <p className="empty-state">기록된 일정이 없습니다.</p> : selectedEntries.map(entry => <article key={entry.id}>
         <span className={`calendar-badge ${entry.category.toLowerCase()}`}>{CALENDAR_CATEGORY_LABEL[entry.category]}</span>
-        <b>{entry.title}</b>
+        <b>{safeExternalUrl(entry.sourceUrl) ? <a className="calendar-event-link" href={safeExternalUrl(entry.sourceUrl)!} target="_blank" rel="noopener noreferrer">{entry.title} ↗</a> : entry.title}</b>
         <span>{entry.eventDate}{entry.sourceName ? ` · ${entry.sourceName}` : ''}</span>
         <small>{entry.summary}</small>
       </article>)}
@@ -62,7 +79,7 @@ export function SecurityCalendarModal({ onClose, embedded }: { onClose?: () => v
         return <article key={item.event.id} className="timeline-card">
           <div className="timeline-card-head">
             <span className={`calendar-badge ${item.event.category.toLowerCase()}`}>{CALENDAR_CATEGORY_LABEL[item.event.category]}</span>
-            <b>{item.event.title}</b>
+            <b>{safeExternalUrl(item.event.sourceUrl) ? <a className="calendar-event-link" href={safeExternalUrl(item.event.sourceUrl)!} target="_blank" rel="noopener noreferrer">{item.event.title} ↗</a> : item.event.title}</b>
             <span className="timeline-updated">최근 업데이트 {item.event.lastUpdatedDate}</span>
           </div>
           <small>{latest ? latest.summary : item.event.summary}</small>

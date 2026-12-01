@@ -3,6 +3,9 @@ package com.orchestration.calendar;
 import com.orchestration.sources.ResearchSource;
 import com.orchestration.tasks.LlmGateway;
 import java.time.LocalDate;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -37,6 +40,8 @@ public class SecurityCalendarService {
   private final SecurityCalendarEventRepository events;
   private final SecurityCalendarUpdateRepository updates;
   private final LlmGateway llm;
+  private static final ZoneId CALENDAR_ZONE = ZoneId.of("Asia/Seoul");
+  private static final DateTimeFormatter CTF_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'KST'").withZone(CALENDAR_ZONE);
 
   SecurityCalendarService(SecurityCalendarEventRepository events, SecurityCalendarUpdateRepository updates, LlmGateway llm) {
     this.events = events;
@@ -65,7 +70,8 @@ public class SecurityCalendarService {
   }
 
   private List<SecurityCalendarEvent> recentCandidates() {
-    List<SecurityCalendarEvent> recent = events.findByEventDateGreaterThanEqualOrderByEventDateDesc(LocalDate.now().minusDays(CANDIDATE_WINDOW_DAYS));
+    List<SecurityCalendarEvent> recent = events.findByEventDateGreaterThanEqualOrderByEventDateDesc(LocalDate.now(CALENDAR_ZONE).minusDays(CANDIDATE_WINDOW_DAYS))
+        .stream().filter(event -> event.getCategory() != SecurityCalendarCategory.CTF).toList();
     return recent.size() > MAX_CANDIDATES_IN_PROMPT ? recent.subList(0, MAX_CANDIDATES_IN_PROMPT) : recent;
   }
 
@@ -119,6 +125,38 @@ public class SecurityCalendarService {
 
   public List<SecurityCalendarEvent> forMonth(YearMonth month) {
     return events.findByEventDateBetweenOrderByEventDateAsc(month.atDay(1), month.atEndOfMonth());
+  }
+
+  @Transactional
+  public void upsertCtfEvent(CtfEventSource.ImportedEvent imported, String sourceName) {
+    LocalDate startDate = imported.startsAt().atZone(CALENDAR_ZONE).toLocalDate();
+    LocalDate endDate = imported.endsAt() == null ? startDate : imported.endsAt().atZone(CALENDAR_ZONE).toLocalDate();
+    String summary = "기간: " + CTF_TIME.format(imported.startsAt()) + " – "
+        + (imported.endsAt() == null ? "종료 시각 미공지" : CTF_TIME.format(imported.endsAt()))
+        + (imported.details() == null || imported.details().isBlank() ? "" : "\n" + imported.details().trim());
+    SecurityCalendarEvent existing = events.findBySourceKey(imported.sourceKey()).orElse(null);
+    if (existing != null) {
+      boolean unchanged = existing.getEventDate().equals(startDate)
+          && java.util.Objects.equals(existing.getEventEndDate(), endDate)
+          && existing.getTitle().equals(imported.title())
+          && java.util.Objects.equals(existing.getSummary(), summary)
+          && java.util.Objects.equals(existing.getSourceUrl(), imported.url());
+      if (!unchanged) {
+        existing.updateImportedCtf(startDate, endDate, imported.title(), summary, sourceName, imported.url());
+        existing.setLastUpdatedDate(LocalDate.now(CALENDAR_ZONE));
+      }
+      return;
+    }
+    SecurityCalendarEvent created = new SecurityCalendarEvent(startDate, SecurityCalendarCategory.CTF,
+        imported.title(), summary, sourceName, imported.url());
+    created.setSourceKey(imported.sourceKey());
+    created.setEventEndDate(endDate);
+    created.setLastUpdatedDate(LocalDate.now(CALENDAR_ZONE));
+    try {
+      events.saveAndFlush(created);
+    } catch (DataIntegrityViolationException duplicate) {
+      log.info("security_calendar_ctf_duplicate_skipped sourceKey={}", imported.sourceKey());
+    }
   }
 
   public List<SecurityCalendarEvent> timeline(int limit) {

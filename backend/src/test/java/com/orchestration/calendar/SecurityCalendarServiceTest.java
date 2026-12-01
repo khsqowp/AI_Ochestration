@@ -12,6 +12,8 @@ import com.orchestration.sources.ResearchSource;
 import com.orchestration.tasks.LlmGateway;
 import org.springframework.dao.DataIntegrityViolationException;
 import java.time.LocalDate;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +55,43 @@ class SecurityCalendarServiceTest {
     assertThat(saved.getValue().getEventDate()).isEqualTo(LocalDate.parse("2026-06-12"));
     assertThat(saved.getValue().getLastUpdatedDate()).isEqualTo(LocalDate.parse("2026-06-12"));
     verify(updates, never()).save(any());
+  }
+
+  @Test
+  void ctfImportUsesKoreanStartDateAndStableSourceIdentity() {
+    when(events.findBySourceKey("ctftime:42")).thenReturn(Optional.empty());
+    var imported = new CtfEventSource.ImportedEvent("ctftime:42", "Winter CTF",
+        Instant.parse("2027-01-01T16:00:00Z"), Instant.parse("2027-01-02T16:00:00Z"),
+        "https://ctf.example/event", "Jeopardy");
+
+    service().upsertCtfEvent(imported, "CTFtime");
+
+    ArgumentCaptor<SecurityCalendarEvent> saved = ArgumentCaptor.forClass(SecurityCalendarEvent.class);
+    verify(events).saveAndFlush(saved.capture());
+    assertThat(saved.getValue().getCategory()).isEqualTo(SecurityCalendarCategory.CTF);
+    assertThat(saved.getValue().getEventDate()).isEqualTo(LocalDate.parse("2027-01-02"));
+    assertThat(saved.getValue().getEventEndDate()).isEqualTo(LocalDate.parse("2027-01-03"));
+    assertThat(saved.getValue().getSourceKey()).isEqualTo("ctftime:42");
+    assertThat(saved.getValue().getSourceUrl()).isEqualTo("https://ctf.example/event");
+    assertThat(saved.getValue().getSummary()).contains("2027-01-02 01:00 KST", "2027-01-03 01:00 KST", "Jeopardy");
+  }
+
+  @Test
+  void ctfImportDoesNotWriteAnUnchangedEventAgain() {
+    var imported = new CtfEventSource.ImportedEvent("ctftime:42", "Winter CTF",
+        Instant.parse("2027-01-01T16:00:00Z"), Instant.parse("2027-01-02T16:00:00Z"),
+        "https://ctf.example/event", "Jeopardy");
+    SecurityCalendarEvent existing = new SecurityCalendarEvent(LocalDate.parse("2027-01-02"),
+        SecurityCalendarCategory.CTF, "Winter CTF", "기간: 2027-01-02 01:00 KST – 2027-01-03 01:00 KST\nJeopardy",
+        "CTFtime", "https://ctf.example/event");
+    existing.setSourceKey("ctftime:42");
+    existing.setEventEndDate(LocalDate.parse("2027-01-03"));
+    when(events.findBySourceKey("ctftime:42")).thenReturn(Optional.of(existing));
+
+    service().upsertCtfEvent(imported, "CTFtime");
+
+    verify(events, never()).save(any());
+    verify(events, never()).saveAndFlush(any());
   }
 
   @Test

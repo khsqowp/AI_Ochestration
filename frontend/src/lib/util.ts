@@ -24,7 +24,7 @@ export function toUrlSafeBase64(value: string): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-export const CALENDAR_CATEGORY_LABEL: Record<CalendarCategory, string> = { EVENT: '행사', SEMINAR: '세미나', INCIDENT: '피해사고' }
+export const CALENDAR_CATEGORY_LABEL: Record<CalendarCategory, string> = { EVENT: '행사', SEMINAR: '세미나', INCIDENT: '피해사고', CTF: 'CTF' }
 
 export const archiveTaskLabel = (title: string) => title.replace(/\s*(수집 자료 검토|원본\s*\d+개\s*검토)$/, ' 파일 아카이브')
 export const domainLabel = (domain: string | null) => { const key = (domain ?? '').toUpperCase(); return key === 'SECURITY' ? '보안' : key === 'ECONOMY' ? '경제' : key === 'GENERAL' ? '일반' : key === 'IDEAS' ? '아이디어' : domain ?? '기타' }
