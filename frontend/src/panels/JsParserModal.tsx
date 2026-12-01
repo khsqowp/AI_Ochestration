@@ -57,6 +57,16 @@ function beautifyJs(code: string): string {
     .join('\n')
 }
 
+export function locateCandidateOffset(beautified: string, source: string, candidate: string): number {
+  if (!candidate) return -1
+  const formattedOffset = beautified.indexOf(candidate)
+  if (formattedOffset >= 0) return formattedOffset
+  const sourceOffset = source.indexOf(candidate)
+  if (sourceOffset < 0) return -1
+  const marker = '__JS_PARSER_JUMP_OFFSET__'
+  return beautifyJs(source.slice(0, sourceOffset) + marker).indexOf(marker)
+}
+
 function extractUnique(text: string, regex: RegExp): string[] {
   const matches = text.match(regex) ?? []
   return Array.from(new Set(matches.map(m => m.trim())))
@@ -237,9 +247,11 @@ export function JsParserModal({ onClose, embedded }: { onClose?: () => void; emb
   const [input, setInput] = useState('')
   const [serverMode, setServerMode] = useState(false)
   const [serverResults, setServerResults] = useState<ParserResults>(EMPTY_RESULTS)
+  const [copyStatus, setCopyStatus] = useState('')
   const beautifiedRef = useRef<HTMLPreElement>(null)
-  const [jumpRequest, setJumpRequest] = useState<{ value: string; id: number } | null>(null)
+  const [jumpRequest, setJumpRequest] = useState<{ value: string; offset: number; id: number } | null>(null)
   const jumpId = useRef(0)
+  const copyStatusTimer = useRef<number | null>(null)
   const clientResults = serverMode ? EMPTY_RESULTS : extractResults(input)
   const results = serverMode ? serverResults : clientResults
 
@@ -287,18 +299,16 @@ export function JsParserModal({ onClose, embedded }: { onClose?: () => void; emb
         fullText += node.data
         textNodes.push({ node, start, end: fullText.length })
       }
-      const start = fullText.indexOf(jumpRequest.value)
-      if (start < 0) return
-      const end = start + jumpRequest.value.length
+      const start = jumpRequest.offset
+      if (start < 0 || start >= fullText.length) return
+      const end = Math.min(start + jumpRequest.value.length, fullText.length)
       const startNode = textNodes.find(part => start >= part.start && start < part.end)
       const endNode = textNodes.find(part => end > part.start && end <= part.end)
       if (!startNode || !endNode) return
       const range = document.createRange()
       range.setStart(startNode.node, start - startNode.start)
       range.setEnd(endNode.node, end - endNode.start)
-      const rect = range.getBoundingClientRect()
-      const preRect = pre.getBoundingClientRect()
-      pre.scrollTop += rect.top - preRect.top - pre.clientHeight / 2
+      range.startContainer.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
       const selection = window.getSelection()
       selection?.removeAllRanges()
       selection?.addRange(range)
@@ -306,9 +316,32 @@ export function JsParserModal({ onClose, embedded }: { onClose?: () => void; emb
     return () => window.cancelAnimationFrame(frame)
   }, [jumpRequest, beautified])
 
-  const jumpToCode = (value: string) => setJumpRequest({ value, id: ++jumpId.current })
+  useEffect(() => () => { if (copyStatusTimer.current !== null) window.clearTimeout(copyStatusTimer.current) }, [])
+
+  const jumpToCode = (value: string) => setJumpRequest({ value, offset: locateCandidateOffset(beautified, input, value), id: ++jumpId.current })
+  const copyCandidate = async (value: string) => {
+    let copied = false
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard API unavailable')
+      await navigator.clipboard.writeText(value)
+      copied = true
+    } catch {
+      const temporary = document.createElement('textarea')
+      temporary.value = value
+      temporary.setAttribute('readonly', '')
+      temporary.style.position = 'fixed'
+      temporary.style.opacity = '0'
+      document.body.append(temporary)
+      temporary.select()
+      try { copied = document.execCommand('copy') } catch { copied = false }
+      temporary.remove()
+    }
+    setCopyStatus(copied ? '후보를 클립보드에 복사했습니다.' : '복사하지 못했습니다. 브라우저 클립보드 권한을 확인하세요.')
+    if (copyStatusTimer.current !== null) window.clearTimeout(copyStatusTimer.current)
+    copyStatusTimer.current = window.setTimeout(() => setCopyStatus(''), 2200)
+  }
   const candidateList = (items: string[], empty: string) => items.length
-    ? items.map((item, index) => <button type="button" className="js-parser-item js-parser-item--clickable" key={`${item}-${index}`} onClick={() => jumpToCode(item)} title="Beautified JS에서 위치 보기">{item}</button>)
+    ? items.map((item, index) => <button type="button" className="js-parser-item js-parser-item--clickable" key={`${item}-${index}`} onClick={() => jumpToCode(item)} onContextMenu={event => { event.preventDefault(); void copyCandidate(item) }} title="좌클릭: Beautified JS 위치로 이동 · 우클릭: 후보 복사">{item}</button>)
     : <p className="js-parser-empty">{empty}</p>
 
   return <PanelShell embedded={embedded} className="file-explorer tool-modal diag-modal" modalRef={modalRef}>
@@ -336,6 +369,7 @@ export function JsParserModal({ onClose, embedded }: { onClose?: () => void; emb
             {beautified && <div className="js-parser-beautified"><strong>Beautified JS</strong><pre ref={beautifiedRef} className="js-parser-highlighted-pre">{highlightedJs(beautified)}</pre></div>}
           </div>
           <div className="js-parser-output-section">
+            <p className="js-parser-copy-status" role="status" aria-live="polite">{copyStatus || '후보를 좌클릭하면 코드 위치로 이동하고, 우클릭하면 값을 복사합니다.'}</p>
             <div className="js-parser-result-group">
               <strong>API 엔드포인트</strong>
               <div className="js-parser-list">
