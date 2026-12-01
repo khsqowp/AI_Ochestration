@@ -11,4 +11,6 @@ interface BurpHistoryItemRepository extends JpaRepository<BurpHistoryItem, UUID>
   List<BurpHistoryItem> findByUploadedByUserIdAndDedupeKeyIn(UUID userId, Collection<String> dedupeKeys);
   @Query(value = "SELECT id FROM burp_history_item WHERE uploaded_by_user_id = UUID_TO_BIN(:user) AND MATCH(body_text) AGAINST (:query IN NATURAL LANGUAGE MODE)", nativeQuery = true)
   List<byte[]> findIdsByBodyText(@Param("user") String user, @Param("query") String query);
+  @Query("select count(item) from BurpHistoryItem item where item.requestBodyRef = :hash or item.responseBodyRef = :hash")
+  long countBodyReferences(@Param("hash") String hash);
 }

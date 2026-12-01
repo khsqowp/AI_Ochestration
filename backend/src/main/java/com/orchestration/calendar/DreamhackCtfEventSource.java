@@ -14,10 +14,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
 class DreamhackCtfEventSource implements CtfEventSource {
+  private static final Logger log = LoggerFactory.getLogger(DreamhackCtfEventSource.class);
   private static final String BASE = "https://dreamhack.io";
   private static final Pattern EVENT_LINK = Pattern.compile("(?is)<a\\b[^>]*href=['\\\"]((?:https://dreamhack\\.io)?/(?:ctf/\\d+|career/competitions/[^'\\\"?#]+))[^>]*>(.*?)</a>");
   private static final Pattern DATE_FIELD = Pattern.compile("(?i)['\\\"](?:startDate|start_date|startAt|startsAt|startTime|start_time|start_at|started_at|begin_at|endDate|end_date|endAt|endsAt|endTime|end_time|end_at|ended_at|finish_at)['\\\"]\\s*:\\s*['\\\"]([^'\\\"]+)['\\\"]");
@@ -39,14 +42,20 @@ class DreamhackCtfEventSource implements CtfEventSource {
     }
 
     List<ImportedEvent> events = new ArrayList<>();
+    int failedDetails = 0;
     for (Map.Entry<String, String> link : links.entrySet()) {
       try {
         String html = http.get(BASE + link.getKey());
         ImportedEvent event = parseEvent(link.getKey(), link.getValue(), html);
         if (event != null && (event.endsAt() == null || !event.endsAt().isBefore(Instant.now()))) events.add(event);
       } catch (Exception ignored) {
+        failedDetails++;
         // One stale/unavailable event page must not discard the rest of the public listing.
       }
+    }
+    if (failedDetails > 0) {
+      log.warn("dreamhack_ctf_detail_fetch_partial_failure listed={} imported={} failed={}",
+          links.size(), events.size(), failedDetails);
     }
     return events;
   }

@@ -20,6 +20,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/diag/burp-history")
 class BurpHistoryController {
   private static final String COOKIE = "orchestration_session";
+  private static final int MAX_CHUNK_BYTES = 16 * 1024 * 1024;
+  private static final int MAX_CHUNK_COUNT = 32;
   private final BurpHistoryService service;
   private final AuthService auth;
   private final UUID ownerId;
@@ -32,6 +34,7 @@ class BurpHistoryController {
       @CookieValue(value=COOKIE,required=false) String token) throws IOException {
     UUID user=authorized(principal,token);
     if (request.totalSize() <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"파일 크기는 0보다 커야 합니다.");
+    if (request.totalSize() > BurpHistoryService.MAX_UPLOAD_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Burp History 파일은 512 MiB 이하만 업로드할 수 있습니다.");
     BurpHistorySource source=service.createUploading(request.filename(),request.totalSize(),user);
     Files.createDirectories(service.uploadDirectory(source.getId()));
     return new UploadResponse(source.getId(),source.getStatus());
@@ -40,42 +43,74 @@ class BurpHistoryController {
   ChunkResponse uploadChunk(@PathVariable UUID id,@PathVariable int index,@RequestBody byte[] bytes,
       @AuthenticationPrincipal AuthService.UserProfile principal,@CookieValue(value=COOKIE,required=false) String token) throws IOException {
     UUID user=authorized(principal,token);
-    if(index<0 || bytes.length>90_000_000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"청크 인덱스 또는 크기가 올바르지 않습니다.");
-    service.requireUploading(id,user);
-    Path dir=service.uploadDirectory(id); Files.createDirectories(dir); Files.write(dir.resolve("chunk-"+index),bytes);
+    java.util.concurrent.locks.Lock sourceGuard=service.lockSourceOperation(id);
+    try {
+    if(index<0 || index>=MAX_CHUNK_COUNT || bytes.length==0 || bytes.length>MAX_CHUNK_BYTES) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"청크 인덱스 또는 크기가 올바르지 않습니다.");
+    BurpHistorySource source=service.source(id,user);
+    if(!"UPLOADING".equals(source.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"업로드 중인 source가 아닙니다.");
+    Path dir=service.uploadDirectory(id); Files.createDirectories(dir);
+    Path chunk=dir.resolve("chunk-"+index);
+    long currentBytes=chunkBytes(dir);
+    long replacedBytes=Files.isRegularFile(chunk)?Files.size(chunk):0;
+    if(currentBytes-replacedBytes+bytes.length>source.getSizeBytes()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"청크 합계가 선언한 파일 크기를 초과합니다.");
+    Files.write(chunk,bytes);
     return new ChunkResponse(index,bytes.length);
+    } finally { sourceGuard.unlock(); }
   }
   @PostMapping("/uploads/{id}/complete")
   UploadResponse completeUpload(@PathVariable UUID id,@RequestBody CompleteUploadRequest request,
       @AuthenticationPrincipal AuthService.UserProfile principal,@CookieValue(value=COOKIE,required=false) String token) throws IOException {
-    UUID user=authorized(principal,token); service.requireUploading(id,user);
-    if(request.chunkCount()<=0 || request.chunkCount()>100_000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"청크 수가 올바르지 않습니다.");
+    UUID user=authorized(principal,token);
+    java.util.concurrent.locks.Lock sourceGuard=service.lockSourceOperation(id);
+    try {
+    service.requireUploading(id,user);
+    if(request.chunkCount()<=0 || request.chunkCount()>MAX_CHUNK_COUNT) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"청크 수가 올바르지 않습니다.");
     Path dir=service.uploadDirectory(id);
     for(int i=0;i<request.chunkCount();i++) if(!Files.isRegularFile(dir.resolve("chunk-"+i))) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"누락된 청크가 있습니다.");
+    long receivedBytes=chunkBytes(dir);
+    if(receivedBytes!=service.source(id,user).getSizeBytes()) {
+      service.failUploadingIfStillUploading(id,user,"업로드 청크 합계가 선언한 크기와 다릅니다.");
+      service.deleteUploadDirectory(id);
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"업로드 크기가 선언값과 다릅니다.");
+    }
     Path joined=Files.createTempFile("burp-history-", ".xml");
+    boolean parsingClaimAttempted=false;
+    boolean parsingClaimed=false;
     try {
       MessageDigest digest=MessageDigest.getInstance("SHA-256");
       try(OutputStream out=new DigestOutputStream(Files.newOutputStream(joined),digest)) {
         for(int i=0;i<request.chunkCount();i++) try(InputStream in=Files.newInputStream(dir.resolve("chunk-"+i))) { in.transferTo(out); }
       }
       if(Files.size(joined)!=service.source(id,user).getSizeBytes()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"업로드 크기가 선언값과 다릅니다.");
+      parsingClaimAttempted=true;
       BurpHistorySource source=service.beginParsing(id,user,HexFormat.of().formatHex(digest.digest()));
+      parsingClaimed=true;
       service.deleteUploadDirectory(id);
       service.parseAsync(id,joined.toString());
       return new UploadResponse(source.getId(),source.getStatus());
-    } catch(IOException|RuntimeException failure) { Files.deleteIfExists(joined); throw failure; }
+    } catch(IOException|RuntimeException failure) {
+      Files.deleteIfExists(joined);
+      if(parsingClaimed) service.failParsingIfStillParsing(id,user,"업로드를 완료하지 못했습니다.");
+      else if(!parsingClaimAttempted) service.failUploadingIfStillUploading(id,user,"업로드를 완료하지 못했습니다.");
+      service.deleteUploadDirectory(id);
+      throw failure;
+    }
     catch(NoSuchAlgorithmException impossible) { Files.deleteIfExists(joined); throw new IllegalStateException(impossible); }
+    } finally { sourceGuard.unlock(); }
   }
   @PostMapping(value="/sources",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
   UploadResponse upload(@RequestParam("file") MultipartFile file, @AuthenticationPrincipal AuthService.UserProfile principal,
       @CookieValue(value=COOKIE,required=false) String token) throws IOException {
     UUID user=authorized(principal,token);
     if(file.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"파일이 비어 있습니다.");
+    if(file.getSize()>BurpHistoryService.MAX_UPLOAD_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Burp History 파일은 512 MiB 이하만 업로드할 수 있습니다.");
     Path temp=Files.createTempFile("burp-history-", ".xml");
     BurpHistorySource source=null;
     try {
       MessageDigest digest; try { digest=MessageDigest.getInstance("SHA-256"); } catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
-      try(InputStream in=new DigestInputStream(file.getInputStream(),digest); OutputStream out=Files.newOutputStream(temp)){in.transferTo(out);}
+      long copied;
+      try(InputStream in=new DigestInputStream(file.getInputStream(),digest); OutputStream out=Files.newOutputStream(temp)){copied=copyLimited(in,out,BurpHistoryService.MAX_UPLOAD_BYTES);}
+      if(copied!=file.getSize()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"전송된 파일 크기가 선언값과 다릅니다.");
       source=service.create(file.getOriginalFilename(),file.getSize(),HexFormat.of().formatHex(digest.digest()),user);
       service.parseAsync(source.getId(),temp.toString());
       return new UploadResponse(source.getId(),source.getStatus());
@@ -108,6 +143,22 @@ class BurpHistoryController {
     if(ref==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     Path path=service.bodyPath(ref); if(!Files.isRegularFile(path)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM).contentLength(Files.size(path)).body(new InputStreamResource(Files.newInputStream(path)));
+  }
+  private static long chunkBytes(Path dir) throws IOException {
+    if(!Files.isDirectory(dir)) return 0;
+    try(var paths=Files.list(dir)) {
+      return paths.filter(Files::isRegularFile).filter(path->path.getFileName().toString().matches("chunk-[0-9]+"))
+          .mapToLong(path->{try{return Files.size(path);}catch(IOException exception){throw new UncheckedIOException(exception);}}).sum();
+    } catch(UncheckedIOException exception) { throw exception.getCause(); }
+  }
+  private static long copyLimited(InputStream input,OutputStream output,long limit) throws IOException {
+    byte[] buffer=new byte[64*1024]; long copied=0; int count;
+    while((count=input.read(buffer))!=-1) {
+      copied+=count;
+      if(copied>limit) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Burp History 파일은 512 MiB 이하만 업로드할 수 있습니다.");
+      output.write(buffer,0,count);
+    }
+    return copied;
   }
   private UUID authorized(AuthService.UserProfile principal,String token) {
     if(principal==null&&(token==null||token.isBlank())) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"인증이 필요합니다.");

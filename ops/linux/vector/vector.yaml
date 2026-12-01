@@ -2,8 +2,8 @@ data_dir: /var/lib/vector
 sources:
   docker:
     type: docker_logs
-    docker_host: unix:///var/run/docker.sock
-    exclude_containers: ["ochestration-logging"]
+    docker_host: http://socket-proxy:2375
+    exclude_containers: ["ochestration-logging-vector", "ochestration-logging-socket-proxy"]
 sinks:
   site_files:
     type: file

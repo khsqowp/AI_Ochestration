@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 import com.orchestration.sources.ResearchSource;
 import com.orchestration.tasks.LlmGateway;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import java.time.LocalDate;
 import java.time.Instant;
 import java.util.Optional;
@@ -29,9 +31,10 @@ class SecurityCalendarServiceTest {
 
   @Mock private SecurityCalendarEventRepository events;
   @Mock private SecurityCalendarUpdateRepository updates;
+  @Mock private SecurityCalendarEventWriter eventWriter;
   @Mock private LlmGateway llm;
 
-  private SecurityCalendarService service() { return new SecurityCalendarService(events, updates, llm); }
+  private SecurityCalendarService service() { return new SecurityCalendarService(events, updates, eventWriter, llm); }
 
   private ResearchSource source() {
     ResearchSource source = mock(ResearchSource.class);
@@ -50,7 +53,7 @@ class SecurityCalendarServiceTest {
     service().extractFromCollection(source(), "발췌 원문");
 
     ArgumentCaptor<SecurityCalendarEvent> saved = ArgumentCaptor.forClass(SecurityCalendarEvent.class);
-    verify(events, times(1)).saveAndFlush(saved.capture());
+    verify(eventWriter, times(1)).insert(saved.capture());
     assertThat(saved.getValue().getTitle()).isEqualTo("PeopleSoft 0-day");
     assertThat(saved.getValue().getEventDate()).isEqualTo(LocalDate.parse("2026-06-12"));
     assertThat(saved.getValue().getLastUpdatedDate()).isEqualTo(LocalDate.parse("2026-06-12"));
@@ -67,7 +70,7 @@ class SecurityCalendarServiceTest {
     service().upsertCtfEvent(imported, "CTFtime");
 
     ArgumentCaptor<SecurityCalendarEvent> saved = ArgumentCaptor.forClass(SecurityCalendarEvent.class);
-    verify(events).saveAndFlush(saved.capture());
+    verify(eventWriter).insert(saved.capture());
     assertThat(saved.getValue().getCategory()).isEqualTo(SecurityCalendarCategory.CTF);
     assertThat(saved.getValue().getEventDate()).isEqualTo(LocalDate.parse("2027-01-02"));
     assertThat(saved.getValue().getEventEndDate()).isEqualTo(LocalDate.parse("2027-01-03"));
@@ -91,7 +94,7 @@ class SecurityCalendarServiceTest {
     service().upsertCtfEvent(imported, "CTFtime");
 
     verify(events, never()).save(any());
-    verify(events, never()).saveAndFlush(any());
+    verify(eventWriter, never()).insert(any());
   }
 
   @Test
@@ -148,12 +151,12 @@ class SecurityCalendarServiceTest {
     // what actually stops the duplicate; this proves the resulting exception is swallowed, not left to
     // blow up the whole extraction run for every other line still waiting to be processed.
     when(events.findByEventDateGreaterThanEqualOrderByEventDateDesc(any())).thenReturn(List.of());
-    when(events.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate key"));
+    org.mockito.Mockito.doThrow(new DataIntegrityViolationException("duplicate key")).when(eventWriter).insert(any());
     when(llm.classifyWithDeepSeek(any(), any())).thenReturn(result("NEW|INCIDENT|2026-07-21|Hugging Face discloses an autonomous agentic breach|자율 에이전트 침해 사고"));
 
     service().extractFromCollection(source(), "발췌 원문");
 
-    verify(events, times(1)).saveAndFlush(any());
+    verify(eventWriter, times(1)).insert(any());
     verify(updates, never()).save(any());
   }
 
@@ -166,5 +169,30 @@ class SecurityCalendarServiceTest {
 
     verify(events, never()).save(any());
     verify(updates, never()).save(any());
+  }
+
+  @Test
+  void timelineBoundsRequestedPageSizeAndFetchesOnlyFirstPage() {
+    when(events.findAllByOrderByLastUpdatedDateDesc(any(Pageable.class)))
+        .thenAnswer(invocation -> new PageImpl<>(List.of(), invocation.getArgument(0), 0));
+
+    service().timeline(-1);
+
+    ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+    verify(events).findAllByOrderByLastUpdatedDateDesc(page.capture());
+    assertThat(page.getValue().getPageNumber()).isZero();
+    assertThat(page.getValue().getPageSize()).isEqualTo(1);
+  }
+
+  @Test
+  void timelineCapsRequestedPageSizeAtOneHundred() {
+    when(events.findAllByOrderByLastUpdatedDateDesc(any(Pageable.class)))
+        .thenAnswer(invocation -> new PageImpl<>(List.of(), invocation.getArgument(0), 0));
+
+    service().timeline(Integer.MAX_VALUE);
+
+    ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+    verify(events).findAllByOrderByLastUpdatedDateDesc(page.capture());
+    assertThat(page.getValue().getPageSize()).isEqualTo(100);
   }
 }

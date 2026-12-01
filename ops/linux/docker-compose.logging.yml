@@ -1,13 +1,47 @@
 name: ochestration-logging
 services:
-  vector:
-    image: timberio/vector:0.61.0-debian
-    command: ["--config", "/etc/vector/vector.yaml"]
-    user: "1000:1000"
-    group_add: ["${DOCKER_GID:-984}"]
-    read_only: true
+  socket-proxy:
+    image: ghcr.io/wollomatic/socket-proxy:1.14.0
+    container_name: ochestration-logging-socket-proxy
+    user: "65534:${DOCKER_GID:-984}"
+    command:
+      - "-listenip=0.0.0.0"
+      - "-allowfrom=ochestration-logging-vector"
+      - "-allowGET=/_ping"
+      - "-allowHEAD=/_ping"
+      - "-allowGET=/version"
+      - '-allowGET=/v[0-9]+\.[0-9]+/(version|containers/json|containers/[a-f0-9]{64}/(json|logs)|events)'
+    expose:
+      - "2375"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - docker-proxy
+    mem_limit: 64m
+    pids_limit: 64
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  vector:
+    image: timberio/vector:0.61.0-debian
+    container_name: ochestration-logging-vector
+    command: ["--config", "/etc/vector/vector.yaml"]
+    user: "1000:1000"
+    depends_on:
+      - socket-proxy
+    networks:
+      - docker-proxy
+    read_only: true
+    volumes:
       - /home/noroot/CODE/Ochestration/ops/linux/vector/vector.yaml:/etc/vector/vector.yaml:ro
       - /home/noroot/logs/site:/home/noroot/logs/site
       - /home/noroot/.local/state/ochestration/vector:/var/lib/vector
@@ -19,3 +53,9 @@ services:
       options:
         max-size: 10m
         max-file: "3"
+
+networks:
+  docker-proxy:
+    driver: bridge
+    internal: true
+    attachable: false

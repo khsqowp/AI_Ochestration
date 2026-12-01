@@ -33,7 +33,7 @@ class NetworkDiagnosticsServiceTest {
   @Test void tcpSucceededButHttpFailedIsNotBlamedOnFirewall() throws Exception {
     Object target = parseTarget("naver.com");
     List<Boolean> tcpOk = List.of(true, true);
-    List<Object> direct = List.of(probe(0, "실패/시간초과: IOException: Stream 1 cancelled"), probe(0, "실패/시간초과: SSLException"));
+    List<Object> direct = List.of(probe(0, "실패/시간초과: IOException: Stream 1 cancelled", ""), probe(0, "실패/시간초과: SSLException", ""));
     String verdict = verdict(target, List.of(80, 443), direct, List.of(), false, false, false, tcpOk, List.of());
     assertFalse(verdict.contains("방화벽/이그레스 정책 차단 가능성이 큽니다"), verdict);
     assertTrue(verdict.contains("TCP 연결은 성공"), verdict);
@@ -42,7 +42,7 @@ class NetworkDiagnosticsServiceTest {
 
   @Test void tcpFailedStillReportsFirewallBlock() throws Exception {
     Object target = parseTarget("naver.com");
-    List<Object> direct = List.of(probe(0, "x"), probe(0, "x"));
+    List<Object> direct = List.of(probe(0, "x", ""), probe(0, "x", ""));
     String verdict = verdict(target, List.of(80, 443), direct, List.of(), false, false, false, List.of(false, false), List.of());
     assertTrue(verdict.contains("방화벽/이그레스 정책 차단 가능성이 큽니다"), verdict);
   }
@@ -59,11 +59,11 @@ class NetworkDiagnosticsServiceTest {
     return (URI) method.invoke(target, port);
   }
 
-  private Object probe(int status, String detail) throws Exception {
+  private Object probe(int status, String detail, String altSvc) throws Exception {
     Class<?> type = Class.forName("com.orchestration.diag.NetworkDiagnosticsService$HttpProbe");
-    Constructor<?> constructor = type.getDeclaredConstructor(int.class, String.class);
+    Constructor<?> constructor = type.getDeclaredConstructor(int.class, String.class, String.class);
     constructor.setAccessible(true);
-    return constructor.newInstance(status, detail);
+    return constructor.newInstance(status, detail, altSvc);
   }
 
   @SuppressWarnings("unchecked")

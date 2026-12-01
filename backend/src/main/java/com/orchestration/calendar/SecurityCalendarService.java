@@ -12,6 +12,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.springframework.data.domain.PageRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,13 +40,16 @@ public class SecurityCalendarService {
 
   private final SecurityCalendarEventRepository events;
   private final SecurityCalendarUpdateRepository updates;
+  private final SecurityCalendarEventWriter eventWriter;
   private final LlmGateway llm;
   private static final ZoneId CALENDAR_ZONE = ZoneId.of("Asia/Seoul");
   private static final DateTimeFormatter CTF_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'KST'").withZone(CALENDAR_ZONE);
 
-  SecurityCalendarService(SecurityCalendarEventRepository events, SecurityCalendarUpdateRepository updates, LlmGateway llm) {
+  SecurityCalendarService(SecurityCalendarEventRepository events, SecurityCalendarUpdateRepository updates,
+      SecurityCalendarEventWriter eventWriter, LlmGateway llm) {
     this.events = events;
     this.updates = updates;
+    this.eventWriter = eventWriter;
     this.llm = llm;
   }
 
@@ -112,10 +116,8 @@ public class SecurityCalendarService {
     String summary = matcher.group(4).trim();
     if (title.isBlank() || events.existsByEventDateAndTitle(eventDate, title)) return false;
     try {
-      // saveAndFlush (not save) so a unique-constraint violation surfaces here, synchronously, instead of
-      // at extractFromCollection's transaction commit -- where it would abort every other line still
-      // waiting to be processed in this same collection run, not just this one duplicate.
-      events.saveAndFlush(new SecurityCalendarEvent(eventDate, category, title, summary, source.getName(), source.getUrl()));
+      // Isolate the insert so a unique-key race rolls back only this item, not the parent extraction batch.
+      eventWriter.insert(new SecurityCalendarEvent(eventDate, category, title, summary, source.getName(), source.getUrl()));
       return true;
     } catch (DataIntegrityViolationException raceLostToAnotherSource) {
       log.info("security_calendar_duplicate_skipped date={} title={}", eventDate, title);
@@ -153,15 +155,15 @@ public class SecurityCalendarService {
     created.setEventEndDate(endDate);
     created.setLastUpdatedDate(LocalDate.now(CALENDAR_ZONE));
     try {
-      events.saveAndFlush(created);
+      eventWriter.insert(created);
     } catch (DataIntegrityViolationException duplicate) {
       log.info("security_calendar_ctf_duplicate_skipped sourceKey={}", imported.sourceKey());
     }
   }
 
   public List<SecurityCalendarEvent> timeline(int limit) {
-    List<SecurityCalendarEvent> all = events.findAllByOrderByLastUpdatedDateDesc();
-    return all.size() > limit ? all.subList(0, limit) : all;
+    int boundedLimit = Math.min(Math.max(limit, 1), 100);
+    return events.findAllByOrderByLastUpdatedDateDesc(PageRequest.of(0, boundedLimit)).getContent();
   }
 
   public List<SecurityCalendarUpdate> updatesFor(SecurityCalendarEvent event) {

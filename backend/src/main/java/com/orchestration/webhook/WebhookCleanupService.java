@@ -22,6 +22,7 @@ class WebhookCleanupService {
   }
 
   @Scheduled(cron = "${app.webhook.cleanup-cron:0 15 4 * * *}", zone = "Asia/Seoul")
+  @Transactional
   void sweepExpired() {
     List<WebhookBin> expired = bins.findByExpiresAtBefore(Instant.now());
     if (expired.isEmpty()) return;

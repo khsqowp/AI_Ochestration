@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class BlackBoxScenarioService {
   private final BlackBoxScenarioSessionRepository sessions;
+  private final BlackBoxScenarioSessionWriter sessionWriter;
   private final CompetencyAssessmentRepository assessments;
   private final BlackBoxScenarioIntentResolver intents;
   private final BlackBoxCoach coach;
@@ -18,8 +19,8 @@ class BlackBoxScenarioService {
   private final BlackBoxAiSessionService aiSessions;
   private final BlackBoxPatternAnalyzer patternAnalyzer;
 
-  BlackBoxScenarioService(BlackBoxScenarioSessionRepository sessions, CompetencyAssessmentRepository assessments, BlackBoxScenarioIntentResolver intents, BlackBoxCoach coach, BlackBoxConclusionEvaluator conclusionEvaluator, BlackBoxCompletionJudge completionJudge, BlackBoxAiSessionService aiSessions, BlackBoxPatternAnalyzer patternAnalyzer) {
-    this.sessions=sessions; this.assessments=assessments; this.intents=intents; this.coach=coach; this.conclusionEvaluator=conclusionEvaluator; this.completionJudge=completionJudge; this.aiSessions=aiSessions; this.patternAnalyzer=patternAnalyzer;
+  BlackBoxScenarioService(BlackBoxScenarioSessionRepository sessions, BlackBoxScenarioSessionWriter sessionWriter, CompetencyAssessmentRepository assessments, BlackBoxScenarioIntentResolver intents, BlackBoxCoach coach, BlackBoxConclusionEvaluator conclusionEvaluator, BlackBoxCompletionJudge completionJudge, BlackBoxAiSessionService aiSessions, BlackBoxPatternAnalyzer patternAnalyzer) {
+    this.sessions=sessions; this.sessionWriter=sessionWriter; this.assessments=assessments; this.intents=intents; this.coach=coach; this.conclusionEvaluator=conclusionEvaluator; this.completionJudge=completionJudge; this.aiSessions=aiSessions; this.patternAnalyzer=patternAnalyzer;
   }
 
   List<BlackBoxScenarioDefinition> scenarios() { return BlackBoxScenarioCatalog.all(); }
@@ -28,7 +29,7 @@ class BlackBoxScenarioService {
     return sessions.findFirstByOwnerIdAndStatusAndAiGeneratedTrueOrderByStartedAtDesc(ownerId, BlackBoxSessionStatus.ACTIVE).map(this::hydrate);
   }
 
-  @Transactional BlackBoxScenarioSession startRecommended(UUID ownerId, String requestedSkillCode) {
+  BlackBoxScenarioSession startRecommended(UUID ownerId, String requestedSkillCode) {
     java.util.Optional<BlackBoxScenarioSession> existing=active(ownerId);
     if (existing.isPresent()) return existing.get();
     String skillCode=clean(requestedSkillCode,80,"훈련 주제");
@@ -36,7 +37,7 @@ class BlackBoxScenarioService {
     CompetencyAssessment assessment=assessments.findByOwnerIdAndSkillCode(ownerId,skillCode)
         .orElseThrow(() -> new IllegalArgumentException("종합 역량에 없는 주제입니다."));
     BlackBoxAiSessionService.Created created=aiSessions.create(skillCode,assessment);
-    return hydrate(sessions.save(BlackBoxScenarioSession.startAi(ownerId,skillCode,created.title(),created.briefing(),created.privateState(),created.firstReply())));
+    return hydrate(sessionWriter.saveIfNoActiveSession(ownerId,skillCode,created));
   }
 
   @Transactional BlackBoxScenarioSession start(UUID ownerId, String slug) {
@@ -127,7 +128,9 @@ class BlackBoxScenarioService {
 
   @Transactional(readOnly=true) BlackBoxScenarioSession session(UUID ownerId, UUID sessionId) { return hydrate(owned(ownerId, sessionId)); }
   @Transactional(readOnly=true) List<BlackBoxScenarioSession> history(UUID ownerId, int page, int size) {
-    List<BlackBoxScenarioSession> items=sessions.findByOwnerIdAndAiGeneratedTrueOrderByStartedAtDesc(ownerId, org.springframework.data.domain.PageRequest.of(page, size));
+    int safePage = Math.max(0, page);
+    int safeSize = Math.max(1, Math.min(size, 100));
+    List<BlackBoxScenarioSession> items=sessions.findByOwnerIdAndAiGeneratedTrueOrderByStartedAtDesc(ownerId, org.springframework.data.domain.PageRequest.of(safePage, safeSize));
     items.forEach(this::hydrate);
     return items;
   }

@@ -2,6 +2,8 @@ package com.orchestration.calendar;
 
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,5 +16,5 @@ interface SecurityCalendarEventRepository extends JpaRepository<SecurityCalendar
   /** Recent-story candidates offered to the extraction prompt so it can recognize a follow-up instead of
    * filing a duplicate new entry. */
   List<SecurityCalendarEvent> findByEventDateGreaterThanEqualOrderByEventDateDesc(LocalDate cutoff);
-  List<SecurityCalendarEvent> findAllByOrderByLastUpdatedDateDesc();
+  Page<SecurityCalendarEvent> findAllByOrderByLastUpdatedDateDesc(Pageable pageable);
 }

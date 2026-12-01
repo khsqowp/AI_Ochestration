@@ -20,8 +20,8 @@ class LinkCollectControllerTest {
   @Test
   void returnsRawJsonForAllEndpoints() throws Exception {
     when(client.jobs()).thenReturn("{\"jobs\":[]}");
-    when(client.knowledge()).thenReturn("{\"items\":[]}");
-    when(client.places()).thenReturn("{\"places\":[]}");
+    when(client.knowledge(false)).thenReturn("{\"items\":[]}");
+    when(client.places(false)).thenReturn("{\"places\":[]}");
 
     mvc.perform(get("/api/linkcollect/jobs")).andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_JSON)).andExpect(content().string("{\"jobs\":[]}"));
     mvc.perform(get("/api/linkcollect/knowledge")).andExpect(status().isOk()).andExpect(content().string("{\"items\":[]}"));

@@ -1,5 +1,6 @@
 package com.orchestration.diag;
 
+import com.orchestration.auth.AppUserRepository;
 import com.orchestration.files.FileProperties;
 import jakarta.persistence.criteria.Predicate;
 import java.io.*;
@@ -7,6 +8,9 @@ import java.nio.file.*;
 import java.security.*;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.HexFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,6 +18,7 @@ import org.springframework.data.domain.*;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,29 +26,124 @@ import org.springframework.http.HttpStatus;
 
 @Service
 class BurpHistoryService {
+  static final long MAX_UPLOAD_BYTES = 512L * 1024 * 1024;
+  static final long MAX_STORAGE_BYTES = 2L * 1024 * 1024 * 1024;
+  private static final int MAX_ACTIVE_CHUNK_UPLOADS_PER_USER = 1;
+  private static final int MAX_ACTIVE_PARSE_JOBS_PER_USER = 2;
   private static final Logger log = LoggerFactory.getLogger(BurpHistoryService.class);
   private final BurpHistorySourceRepository sources;
+  private final BurpHistoryStorageGuardRepository storageGuards;
+  private final AppUserRepository users;
   private final BurpHistoryItemRepository items;
   private final BurpHistoryParser parser;
+  private final BurpHistorySourceStatusWriter statusWriter;
   private final FileProperties files;
-  BurpHistoryService(BurpHistorySourceRepository sources, BurpHistoryItemRepository items, BurpHistoryParser parser, FileProperties files) {
-    this.sources = sources; this.items = items; this.parser = parser; this.files = files;
+  private final Set<UUID> activeParses = java.util.concurrent.ConcurrentHashMap.newKeySet();
+  private final ReentrantReadWriteLock parseLifecycle = new ReentrantReadWriteLock();
+  private final ReentrantLock[] sourceLocks = createSourceLocks();
+  BurpHistoryService(BurpHistorySourceRepository sources, BurpHistoryStorageGuardRepository storageGuards,
+      AppUserRepository users, BurpHistoryItemRepository items, BurpHistoryParser parser,
+      BurpHistorySourceStatusWriter statusWriter, FileProperties files) {
+    this.sources = sources; this.storageGuards = storageGuards; this.users = users; this.items = items;
+    this.parser = parser; this.statusWriter = statusWriter; this.files = files;
   }
   @Transactional
   BurpHistorySource create(String filename, long size, String hash, UUID user) {
+    requireUploadSize(size);
+    lockStorageCapacity();
+    users.findByIdForUpdate(user).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "인증 사용자를 찾을 수 없습니다."));
+    requireGlobalStorageCapacity(size);
+    requireParseCapacity(user);
     String name = filename == null || filename.isBlank() ? "upload.xml" : filename;
     if (name.length() > 255) name = name.substring(name.length()-255);
     return sources.save(new BurpHistorySource(name, hash, size, user));
   }
   @Transactional
   BurpHistorySource createUploading(String filename, long size, UUID user) {
+    requireUploadSize(size);
+    lockStorageCapacity();
+    users.findByIdForUpdate(user).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "인증 사용자를 찾을 수 없습니다."));
+    requireGlobalStorageCapacity(size);
+    requireParseCapacity(user);
+    if (sources.countByUploadedByUserIdAndStatus(user, "UPLOADING") >= MAX_ACTIVE_CHUNK_UPLOADS_PER_USER) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "동시에 진행할 수 있는 Burp 업로드는 1개입니다.");
+    }
     String name = filename == null || filename.isBlank() ? "upload.xml" : filename;
     if (name.length() > 255) name = name.substring(name.length()-255);
     return sources.save(BurpHistorySource.uploading(name, size, user));
   }
+  private void lockStorageCapacity() {
+    storageGuards.findByIdForUpdate(1).orElseThrow(() -> new IllegalStateException("Burp History storage guard row is missing"));
+  }
+  private void requireGlobalStorageCapacity(long incomingSize) {
+    long reservedInFlight = sources.activeBytesByStatus("UPLOADING") + sources.activeBytesByStatus("PARSING");
+    long storedBodies;
+    try { storedBodies = directoryBytes(bodyRoot()); }
+    catch (IOException error) { throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE, "Burp History 저장소 사용량을 확인할 수 없습니다.", error); }
+    if (storedBodies + reservedInFlight + incomingSize > MAX_STORAGE_BYTES) {
+      throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE, "Burp History 저장소의 사용 가능 한도 2 GiB를 초과합니다. 오래된 기록을 삭제한 뒤 저장소 정리가 끝나면 다시 시도하세요.");
+    }
+  }
+  private Path bodyRoot() { return Path.of(files.originalsPath()).toAbsolutePath().normalize().resolve("burp-history-bodies"); }
+  private static long directoryBytes(Path root) throws IOException {
+    if (!Files.isDirectory(root)) return 0;
+    try (var paths = Files.walk(root)) {
+      return paths.filter(Files::isRegularFile).mapToLong(path -> {
+        try { return Files.size(path); } catch (IOException error) { throw new UncheckedIOException(error); }
+      }).sum();
+    } catch (UncheckedIOException error) { throw error.getCause(); }
+  }
+  @Scheduled(fixedDelayString = "${app.diag.burp-history.body-cleanup-delay-ms:3600000}", initialDelayString = "${app.diag.burp-history.body-cleanup-initial-delay-ms:600000}")
+  void cleanupOrphanBodies() {
+    Lock cleanupLock = parseLifecycle.writeLock();
+    if (!cleanupLock.tryLock()) return;
+    try {
+      // BodyStore writes content before the parsed item row is committed. Avoid racing any parser; age
+      // alone is not enough if a large history is still being processed. The write lock spans the
+      // reference check and deletion; parsers hold the read lock through item persistence.
+      if (!activeParses.isEmpty() || sources.countByStatusAndUploadedAtAfter("PARSING", Instant.now().minusSeconds(6 * 60 * 60)) > 0) return;
+      Path root = bodyRoot();
+      if (!Files.isDirectory(root)) return;
+      Instant cutoff = Instant.now().minusSeconds(24 * 60 * 60);
+      try (var paths = Files.walk(root)) {
+        for (Path path : paths.filter(Files::isRegularFile).toList()) {
+          String hash = path.getFileName().toString();
+          if (!hash.matches("[0-9a-f]{64}")) continue;
+          try {
+            if (Files.getLastModifiedTime(path).toInstant().isBefore(cutoff) && items.countBodyReferences(hash) == 0) Files.deleteIfExists(path);
+          } catch (IOException error) { log.warn("burp_history_orphan_body_cleanup_failed hash={}", hash, error); }
+        }
+      } catch (IOException error) { log.warn("burp_history_body_cleanup_scan_failed", error); }
+    } finally {
+      cleanupLock.unlock();
+    }
+  }
+  void requireParseCapacity(UUID user) {
+    long reservedJobs = sources.countByUploadedByUserIdAndStatus(user, "PARSING")
+        + sources.countByUploadedByUserIdAndStatus(user, "UPLOADING");
+    if (reservedJobs >= MAX_ACTIVE_PARSE_JOBS_PER_USER) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "동시에 처리할 수 있는 Burp History 파일은 최대 2개입니다.");
+    }
+  }
+  private static ReentrantLock[] createSourceLocks() {
+    ReentrantLock[] locks = new ReentrantLock[64];
+    Arrays.setAll(locks, ignored -> new ReentrantLock());
+    return locks;
+  }
+  private ReentrantLock sourceLock(UUID id) { return sourceLocks[(id.hashCode() & Integer.MAX_VALUE) % sourceLocks.length]; }
+  Lock lockSourceOperation(UUID id) {
+    ReentrantLock lock = sourceLock(id);
+    lock.lock();
+    return lock;
+  }
+  private static void requireUploadSize(long size) {
+    if (size <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "파일 크기는 0보다 커야 합니다.");
+    if (size > MAX_UPLOAD_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Burp History 파일은 512 MiB 이하만 업로드할 수 있습니다.");
+  }
   @Transactional
   BurpHistorySource beginParsing(UUID id, UUID user, String hash) {
-    BurpHistorySource source = source(id, user);
+    BurpHistorySource source = sources.findByIdAndUploadedByUserIdForUpdate(id, user)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     if (!"UPLOADING".equals(source.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "업로드 중인 source가 아닙니다.");
     source.parsing(hash);
     return sources.save(source);
@@ -54,9 +154,13 @@ class BurpHistoryService {
   }
   @Async("burpHistoryExecutor")
   public void parseAsync(UUID sourceId, String tempPath) {
-    BurpHistorySource source = sources.findById(sourceId).orElse(null);
-    if (source == null) { deleteTemp(tempPath); return; }
+    Lock sourceGuard = lockSourceOperation(sourceId);
+    Lock parseLock = parseLifecycle.readLock();
+    parseLock.lock();
+    activeParses.add(sourceId);
     try {
+      BurpHistorySource source = sources.findById(sourceId).orElse(null);
+      if (source == null || !"PARSING".equals(source.getStatus())) return;
       int count = parser.parse(Path.of(tempPath), source);
       finish(sourceId, count, null);
       log.info("burp_history_parse_done source={} items={}", sourceId, count);
@@ -65,25 +169,55 @@ class BurpHistoryService {
       String message = Optional.ofNullable(error.getMessage()).orElse(error.getClass().getSimpleName());
       finish(sourceId, count, message);
       log.warn("burp_history_parse_failed source={} items={} cause={}", sourceId, count, message);
-    } finally { deleteTemp(tempPath); }
+    } finally { activeParses.remove(sourceId); deleteTemp(tempPath); parseLock.unlock(); sourceGuard.unlock(); }
   }
-  @Transactional
   void finish(UUID id, int count, String error) {
-    sources.findById(id).ifPresent(source -> { if (error == null) source.finish(count); else source.fail(count, error.substring(0, Math.min(500,error.length()))); sources.save(source); });
+    statusWriter.finishIfParsing(id, count, error);
   }
   @Transactional
   void failUpload(UUID id, String message) { finish(id, 0, message); }
+  @Transactional
+  void failUploadingIfStillUploading(UUID id, UUID user, String message) {
+    sources.findByIdAndUploadedByUserIdForUpdate(id, user).ifPresent(source -> {
+      if ("UPLOADING".equals(source.getStatus())) { source.fail(0, message); sources.save(source); }
+    });
+  }
+  @Transactional
+  void failParsingIfStillParsing(UUID id, UUID user, String message) {
+    sources.findByIdAndUploadedByUserIdForUpdate(id, user).ifPresent(source -> {
+      if ("PARSING".equals(source.getStatus())) { source.fail(0, message); sources.save(source); }
+    });
+  }
   private void deleteTemp(String path) { try { Files.deleteIfExists(Path.of(path)); } catch (IOException e) { log.warn("burp_history_temp_delete_failed", e); } }
   List<BurpHistorySource> listSources(UUID user) { return sources.findByUploadedByUserIdOrderByUploadedAtDesc(user); }
   BurpHistorySource source(UUID id, UUID user) { return sources.findByIdAndUploadedByUserId(id,user).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)); }
-  @Transactional void deleteSource(UUID id, UUID user) {
-    BurpHistorySource source = source(id,user);
-    if ("UPLOADING".equals(source.getStatus())) deleteUploadDirectory(id);
-    sources.delete(source); /* Content-addressed body files may be shared; orphan cleanup is deferred to a separate job. */
+  void deleteSource(UUID id, UUID user) {
+    Lock sourceGuard = lockSourceOperation(id);
+    try {
+      String status = statusWriter.deleteOwned(id, user);
+      if ("UPLOADING".equals(status)) deleteUploadDirectory(id);
+      // Content-addressed body files may be shared; orphan cleanup is deferred to a separate job.
+    } finally {
+      sourceGuard.unlock();
+    }
   }
   void cleanupExpiredUploads() {
-    for (BurpHistorySource source : sources.findByStatusAndUploadedAtBefore("UPLOADING", Instant.now().minusSeconds(6 * 60 * 60))) {
-      source.fail(0, "업로드 시간 초과로 취소됨"); sources.save(source); deleteUploadDirectory(source.getId());
+    Instant cutoff = Instant.now().minusSeconds(6 * 60 * 60);
+    for (String status : List.of("UPLOADING", "PARSING")) {
+      for (BurpHistorySource candidate : sources.findByStatusAndUploadedAtBefore(status, cutoff)) {
+        ReentrantLock sourceGuard = sourceLock(candidate.getId());
+        if (!sourceGuard.tryLock()) continue;
+        try {
+          // The per-source guard remains held until the transactional status update commits. A
+          // queued parser that starts afterward must reread the now-terminal state before parsing.
+          String expiredStatus = statusWriter.expireIfOld(candidate.getId(), status, cutoff);
+          if (expiredStatus == null) continue;
+          if ("UPLOADING".equals(status)) deleteUploadDirectory(candidate.getId());
+          else log.warn("burp_history_parse_expired source={}", candidate.getId());
+        } finally {
+          sourceGuard.unlock();
+        }
+      }
     }
   }
   Path uploadDirectory(UUID id) { return Path.of(files.originalsPath()).toAbsolutePath().normalize().resolve("burp-history-uploads").resolve(id.toString()); }

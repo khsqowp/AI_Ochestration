@@ -21,6 +21,7 @@ import org.springframework.data.domain.Pageable;
 @ExtendWith(MockitoExtension.class)
 class BlackBoxScenarioServiceTest {
   @Mock private BlackBoxScenarioSessionRepository sessions;
+  @Mock private BlackBoxScenarioSessionWriter sessionWriter;
   @Mock private CompetencyAssessmentRepository assessments;
   @Mock private BlackBoxScenarioIntentResolver intents;
   @Mock private BlackBoxCoach coach;
@@ -30,7 +31,7 @@ class BlackBoxScenarioServiceTest {
   @Mock private BlackBoxPatternAnalyzer patternAnalyzer;
 
   private BlackBoxScenarioService service() {
-    return new BlackBoxScenarioService(sessions, assessments, intents, coach, conclusionEvaluator, completionJudge, aiSessions, patternAnalyzer);
+    return new BlackBoxScenarioService(sessions, sessionWriter, assessments, intents, coach, conclusionEvaluator, completionJudge, aiSessions, patternAnalyzer);
   }
 
   @Test
@@ -81,5 +82,31 @@ class BlackBoxScenarioServiceTest {
     verify(sessions).findByOwnerIdAndAiGeneratedTrueOrderByStartedAtDesc(eq(ownerId), pageable.capture());
     assertThat(pageable.getValue().getPageNumber()).isEqualTo(1);
     assertThat(pageable.getValue().getPageSize()).isEqualTo(10);
+  }
+
+  @Test
+  void startRecommended_reusesAnExistingSessionBeforeCallingAi() {
+    UUID ownerId = UUID.randomUUID();
+    BlackBoxScenarioSession existing = BlackBoxScenarioSession.startAi(ownerId, "API_SECURITY", "제목", "개요", "{}", "첫 메시지");
+    when(sessions.findFirstByOwnerIdAndStatusAndAiGeneratedTrueOrderByStartedAtDesc(ownerId, BlackBoxSessionStatus.ACTIVE))
+        .thenReturn(Optional.of(existing));
+
+    BlackBoxScenarioSession result = service().startRecommended(ownerId, "API_SECURITY");
+
+    assertThat(result).isSameAs(existing);
+    org.mockito.Mockito.verifyNoInteractions(aiSessions, sessionWriter);
+  }
+
+  @Test
+  void historyClampsInvalidPageAndOversizedPageSize() {
+    UUID ownerId = UUID.randomUUID();
+    when(sessions.findByOwnerIdAndAiGeneratedTrueOrderByStartedAtDesc(eq(ownerId), any(Pageable.class))).thenReturn(List.of());
+
+    service().history(ownerId, -4, Integer.MAX_VALUE);
+
+    ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+    verify(sessions).findByOwnerIdAndAiGeneratedTrueOrderByStartedAtDesc(eq(ownerId), pageable.capture());
+    assertThat(pageable.getValue().getPageNumber()).isZero();
+    assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
   }
 }

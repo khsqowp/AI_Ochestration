@@ -15,15 +15,37 @@ function safeExternalUrl(value: string | null) {
 export function SecurityCalendarModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
   const [cursor, setCursor] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
   const [entries, setEntries] = useState<SecurityCalendarEntry[]>([])
+  const [entriesError, setEntriesError] = useState<string | null>(null)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [timeline, setTimeline] = useState<SecurityCalendarTimelineEntry[]>([])
+  const [timelineError, setTimelineError] = useState<string | null>(null)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
   const monthKey = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`
   useEffect(() => {
+    const controller = new AbortController()
     setSelectedDate(null)
-    fetch(`/api/security-calendar?month=${monthKey}`, { credentials: 'include' }).then(r => r.ok ? r.json() : []).then(setEntries)
+    setEntries([])
+    setEntriesError(null)
+    fetch(`/api/security-calendar?month=${monthKey}`, { credentials: 'include', signal: controller.signal })
+      .then(r => { if (!r.ok) throw new Error(`일정 조회 실패 (${r.status})`); return r.json() })
+      .then((data: unknown) => {
+        if (!Array.isArray(data)) throw new Error('일정 응답 형식이 올바르지 않습니다.')
+        setEntries(data as SecurityCalendarEntry[])
+      })
+      .catch(error => { if (!controller.signal.aborted) setEntriesError(error instanceof Error ? error.message : '일정을 불러오지 못했습니다.') })
+    return () => controller.abort()
   }, [monthKey])
-  useEffect(() => { fetch('/api/security-calendar/timeline', { credentials: 'include' }).then(r => r.ok ? r.json() : []).then(setTimeline) }, [])
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/security-calendar/timeline', { credentials: 'include', signal: controller.signal })
+      .then(r => { if (!r.ok) throw new Error(`타임라인 조회 실패 (${r.status})`); return r.json() })
+      .then((data: unknown) => {
+        if (!Array.isArray(data)) throw new Error('타임라인 응답 형식이 올바르지 않습니다.')
+        setTimeline(data as SecurityCalendarTimelineEntry[])
+      })
+      .catch(error => { if (!controller.signal.aborted) setTimelineError(error instanceof Error ? error.message : '타임라인을 불러오지 못했습니다.') })
+    return () => controller.abort()
+  }, [])
   const toggleExpanded = (id: string) => setExpandedIds(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const byDate = entries.reduce<Record<string, SecurityCalendarEntry[]>>((acc, entry) => {
     const cursor = new Date(`${entry.eventDate}T00:00:00`)
@@ -63,7 +85,7 @@ export function SecurityCalendarModal({ onClose, embedded }: { onClose?: () => v
     </div>
     <div className="usage-table calendar-entries">
       <b>{selectedDate ? `${selectedDate} 일정 (${selectedEntries.length})` : `이번 달 전체 (${entries.length})`}</b>
-      {selectedEntries.length === 0 ? <p className="empty-state">기록된 일정이 없습니다.</p> : selectedEntries.map(entry => <article key={entry.id}>
+      {entriesError ? <p className="empty-state">{entriesError}</p> : selectedEntries.length === 0 ? <p className="empty-state">기록된 일정이 없습니다.</p> : selectedEntries.map(entry => <article key={entry.id}>
         <span className={`calendar-badge ${entry.category.toLowerCase()}`}>{CALENDAR_CATEGORY_LABEL[entry.category]}</span>
         <b>{safeExternalUrl(entry.sourceUrl) ? <a className="calendar-event-link" href={safeExternalUrl(entry.sourceUrl)!} target="_blank" rel="noopener noreferrer">{entry.title} ↗</a> : entry.title}</b>
         <span>{entry.eventDate}{entry.sourceName ? ` · ${entry.sourceName}` : ''}</span>
@@ -73,7 +95,7 @@ export function SecurityCalendarModal({ onClose, embedded }: { onClose?: () => v
     <div className="calendar-timeline">
       <b>최근 업데이트순 타임라인</b>
       <p className="source-intro small">후속 소식이 들어오면 원래 자리 대신 맨 위로 다시 올라옵니다.</p>
-      {timeline.length === 0 ? <p className="empty-state">아직 기록된 사고·행사·세미나가 없습니다.</p> : timeline.map(item => {
+      {timelineError ? <p className="empty-state">{timelineError}</p> : timeline.length === 0 ? <p className="empty-state">아직 기록된 사고·행사·세미나가 없습니다.</p> : timeline.map(item => {
         const expanded = expandedIds.has(item.event.id)
         const latest = item.updates.at(-1)
         return <article key={item.event.id} className="timeline-card">

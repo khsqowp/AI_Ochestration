@@ -26,11 +26,11 @@ spring:
       # /api/dolphin/chat의 Bedrock 응답을 기다리는 동안 비동기 SSE 연결을 유지한다.
       # 기본 async 타임아웃이면 AsyncRequestTimeoutException 으로 스트림이 끊긴다 — nginx(600s)에 맞춰 늘린다.
       request-timeout: 600000
-  # multipart evidence uploads may exceed 3GB; keep this aligned with nginx client_max_body_size.
+  # The largest supported multipart is a 512 MiB Burp History file. Keep request overhead bounded too.
   servlet:
     multipart:
-      max-file-size: 4GB
-      max-request-size: 4GB
+      max-file-size: 512MB
+      max-request-size: 520MB
 server:
   forward-headers-strategy: framework
 management:

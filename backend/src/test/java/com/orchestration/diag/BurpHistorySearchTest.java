@@ -1,6 +1,7 @@
 package com.orchestration.diag;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 import com.orchestration.files.FileProperties;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,7 @@ class BurpHistorySearchTest {
     items.saveAndFlush(item(source,user,"web.example.test","https://web.example.test/home"));
     items.saveAndFlush(item(source,user,"api%example.test","https://api%example.test/literal"));
     items.saveAndFlush(item(source,user,"api_example.test","https://api_example.test/literal"));
-    BurpHistoryService service=new BurpHistoryService(sources,items,null,new FileProperties("/tmp","",1));
+    BurpHistoryService service=new BurpHistoryService(sources,mock(BurpHistoryStorageGuardRepository.class),mock(com.orchestration.auth.AppUserRepository.class),items,null,new BurpHistorySourceStatusWriter(sources),new FileProperties("/tmp","",1));
 
     assertEquals(1,service.search(user,0,50,null,null,null,null,null,null,null,"^api[.]example[.]test$",true,null).getTotalElements());
     assertEquals(0,service.search(user,0,50,null,null,null,null,null,null,null,"^missing$",true,null).getTotalElements());

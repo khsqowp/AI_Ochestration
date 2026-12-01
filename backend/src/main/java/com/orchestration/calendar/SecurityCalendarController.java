@@ -25,7 +25,8 @@ public class SecurityCalendarController {
    * staying pinned to its original occurrence date. */
   @GetMapping("/timeline")
   public List<TimelineEntry> timeline(@RequestParam(required = false) Integer limit) {
-    return calendar.timeline(limit == null ? DEFAULT_TIMELINE_LIMIT : limit).stream()
+    int requestedLimit = limit == null ? DEFAULT_TIMELINE_LIMIT : limit;
+    return calendar.timeline(Math.min(Math.max(requestedLimit, 1), 100)).stream()
         .map(event -> new TimelineEntry(Response.from(event), calendar.updatesFor(event).stream().map(UpdateResponse::from).toList()))
         .toList();
   }

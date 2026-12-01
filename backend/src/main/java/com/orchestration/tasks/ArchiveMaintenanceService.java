@@ -696,7 +696,10 @@ public class ArchiveMaintenanceService {
   }
 
   private void writeMerged(Path root, Note left, Note right, String mergedBody) throws IOException {
-    boolean leftIsPrimary = ArchiveNoteTextUtils.datePrefix(left.relativePath()).compareTo(ArchiveNoteTextUtils.datePrefix(right.relativePath())) <= 0;
+    int dateOrder = ArchiveNoteTextUtils.datePrefix(left.relativePath()).compareTo(ArchiveNoteTextUtils.datePrefix(right.relativePath()));
+    // Files.walk does not promise a stable traversal order. Use the path as a tie-breaker so the
+    // same pair always retains the same primary note when both filenames have no date prefix.
+    boolean leftIsPrimary = dateOrder < 0 || (dateOrder == 0 && left.relativePath().compareTo(right.relativePath()) <= 0);
     Note primary = leftIsPrimary ? left : right;
     Note secondary = leftIsPrimary ? right : left;
     String title = ArchiveNoteTextUtils.extractTitle(primary.content()).orElse(primary.relativePath());
