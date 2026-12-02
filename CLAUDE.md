@@ -2,6 +2,8 @@
 
 이 문서는 `/Users/user/CODE/` 아래 흩어진 여러 디렉터리를 어떤 Claude 세션이 열든 전체 그림을 바로 파악하도록 쓴 지침서다. 같은 목적의 문서가 `oracle_server/CLAUDE.md`, `ochestration_finance/CLAUDE.md`에도 있고, 서로를 가리킨다.
 
+**Codex CLI/Gemini CLI 등 다른 에이전트와도 공유하는 공통 문서는 [AGENTS.md](AGENTS.md)와 [`.agents/`](.agents/) 디렉터리에 있다** (CONTEXT/STATUS/TASKS/WORKFLOW/ARCHITECTURE/INFRA/DECISIONS/HANDOFF/TROUBLESHOOTING로 분리됨, 2026-12-02 구축). 이 CLAUDE.md는 그걸 대체하지 않는다 — 여기 적힌 Claude Code 세션용 세부 규칙(거래 금지, 인프라, 인증 쿠키, 자동배포 등)은 그대로 1차 자료로 유지한다.
+
 ## ⚠️ 거래·연구는 이 저장소의 일이 아니다 (사용자 절대 규칙, 2026-11-22)
 
 - **모든 코인/주식 거래 로직·전략 연구·백테스트·거래 봇 컨테이너 정의·시장 데이터는 리눅스 서버 `/home/noroot/CODE/Coin_Trade` 에서만** 만든다(2026-11-28부터 Mac 에는 Coin_Trade 가 없다. `ssh linuxserver`). 이 저장소(Ochestration)는 사용자의 사이트(보안·사이트 목적) 전용이다.
