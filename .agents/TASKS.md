@@ -1,6 +1,7 @@
 # TASKS — 할 일
 
 ## 완료 (최근, 날짜순)
+- [x] 보안·로직 다중 에이전트 감사 및 확인된 자원 제한/트랜잭션 경합 수정 (`59b318b`, 2026-12-02; 4명 독립 점검 두 차례, 단위 테스트/설정 검증 완료)
 - [x] 미장 로테이션 EM10/VOLREG-R1 라이브 페이지 분리 (2026-11-30)
 - [x] 디코더류 확대 시 입력창 눌림 버그 수정 (2026-11-30)
 - [x] 트레이딩 대시보드 payload 경량화(summary 엔드포인트 + history trim) (2026-11-30)
@@ -10,16 +11,20 @@
 - [x] 웹훅 캐처 진단 페이지 바로가기 추가 (2026-12-02)
 - [x] 로그인 1회성 업데이트 팝업 시스템 (2026-12-02)
 - [x] AGENTS.md / GEMINI.md / .agents/* 공통 컨텍스트 체계 구축 (2026-12-02)
+- [x] `.claude/worktrees/agent-*` 9개 정리 (2026-12-02, Claude Code) — 각각 `git worktree list`/`git log main..<branch>`로 main 대비 커밋 0개, 업커밋 변경 없음(`frontend/node_modules` 미추적 디렉터리 하나뿐) 확인 후 `git worktree remove --force` + `git branch -D`로 제거. **`/Users/user/orca/workspaces/Ochestration/{chimaera,finback,humpback}` worktree 3개는 건드리지 않음** — 다른 도구(Orca)가 쓰는 활성 워크트리로 보여 이번 정리 대상 밖.
+- [x] CLAUDE.md Cloudflare 계정 이메일 평문 제거, 안전한 참조 문구로 교체 (2026-12-02) — git에는 `219d624`부터 남아있고, 이력 재작성은 하지 않음(사용자 지시대로).
+- [x] Open Agent Bridge + Handoff MCP 연동 상태 확인 및 프로젝트 단위 연결 (2026-12-02) — 상세는 `HANDOFF.md`의 최신 항목.
 
 ## 진행 중
-(없음 — 위 항목들 전부 커밋+푸시+배포 확인 완료, `STATUS.md`에서 최신 HEAD 확인)
+(없음 — 위 항목들 전부 완료. **단, 이 파일을 거의 동시에 Codex 세션도 편집 중이었다** — 항목 1번 보안감사 관련 줄은 Codex가 추가한 것, 지우지 않고 보존함.)
 
 ## 예정/대기 (우선순위 순)
 
-1. **EM10 라이브 러너 구축** — 차단 요인: 사용자가 직접 "리눅스 투자 세션"(Coin_Trade 쪽)에 승인해야 함. Ochestration 쪽에서는 `Em10StateController`/`Em10State`가 이미 있고 상태 파일 스키마만 맞으면 바로 연결됨. **이 저장소에서 할 일 아님** — Coin_Trade 저장소 세션이 할 일, 여기선 승인 떨어지면 컨트롤러 스키마 맞춰주는 정도.
-2. **백엔드 통합 테스트 공백 메우기** — `@SpringBootTest` 기반으로 최소한 Flyway 마이그레이션 + 엔티티 정합성을 검증하는 테스트 몇 개 추가 검토. 지금은 전부 Mockito 단위 테스트라 이런 버그(ENUM 불일치)를 못 잡음. 사용자에게 먼저 제안하고 승인받을 것(새 테스트 인프라 추가라 범위가 작지 않음).
-3. **`.claude/worktrees/agent-*` 정리** — 과거 서브에이전트들이 남긴 디렉터리 다수. 삭제해도 되는지 사용자 확인 필요(혹시 참조 중인 게 있을 수 있어 임의 삭제 안 함).
-4. **`product-updates.generated.json` 정리** — 죽은 산출물인지, 원래 의도된 생성기를 다시 만들어야 하는지 결정 필요.
+1. **보안감사 잔여 운영 확인** (Codex 세션이 2026-12-02에 추가) — 다음에 서버 운영 점검을 별도로 승인받아 수행할 때 MySQL V20 적용, Nginx 런타임 문법/실행 상태, 운영 `AUTH_ENABLED`, Cloudflare 전달 IP 헤더 신뢰 범위, Telegram 토큰 재발급 여부를 비밀값 출력 없이 확인. 2026-12-02 감사는 로컬 코드·테스트까지만 했고 이 운영 증거는 확보하지 않았다.
+2. **EM10 라이브 러너 구축** — 차단 요인: 사용자가 직접 "리눅스 투자 세션"(Coin_Trade 쪽)에 승인해야 함. Ochestration 쪽에서는 `Em10StateController`/`Em10State`가 이미 있고 상태 파일 스키마만 맞으면 바로 연결됨. **이 저장소에서 할 일 아님** — Coin_Trade 저장소 세션이 할 일, 여기선 승인 떨어지면 컨트롤러 스키마 맞춰주는 정도. 2026-12-02 재확인: `Em10StateController`/`Em10State`는 있지만 상태 파일 자체가 없어 빈 화면으로 표시됨(실측), 리눅스 서버 쪽 러너 코드가 아직 없다는 뜻 — 잔여 작업은 전부 Coin_Trade 저장소 쪽.
+3. **백엔드 통합 테스트 공백 메우기** — `@SpringBootTest` 기반으로 최소한 Flyway 마이그레이션 + 엔티티 정합성을 검증하는 테스트 몇 개 추가 검토. 현재 테스트 설계가 단위 테스트 중심이라 ENUM 불일치 같은 운영 DB 스키마 버그를 놓칠 수 있다. 사용자에게 먼저 제안하고 승인받을 것(새 테스트 인프라 추가라 범위가 작지 않음).
+4. **`product-updates.generated.json` 처리** — 확인 결과(2026-12-02, 정정): `frontend/public/product-updates.generated.json`은 **`.gitignore:14`에 명시적으로 git 추적 제외돼 있다**(`git ls-files`/`git log`로 이 경로 이력 전혀 없음 확인) — 즉 이 Mac 로컬에만 있는 1회성 산출물이고, 운영 서버 배포본에는 아예 존재하지 않을 가능성이 높다(`DashboardUpdates.tsx`의 fetch가 운영에서는 404로 조용히 실패하고 `.catch`로 무시될 뿐). 생성기 스크립트도 `frontend/scripts/`에 없음 — 즉 "git 관리 필요성"은 없고(원래부터 관리 대상이 아님), 이 로컬 파일을 지우거나 생성기를 새로 만들지는 사용자 결정 필요.
+5. **Claude Code의 open-agent-bridge MCP 승인** — `.mcp.json`은 이미 작성해서 커밋했고 Codex 쪽은 바로 연결됐지만, Claude Code는 보안상 새 MCP 서버를 세션마다 수동 승인해야 한다(`claude mcp list`에 "⏸ Pending approval"로 표시됨) — 다음에 `claude`를 새로 띄우면 승인 프롬프트가 뜰 것, 사용자가 승인해야 완료.
 
 ## 백로그 (나중, 급하지 않음)
 - README.md가 일부 stale(미장 로테이션을 EM10/VOLREG-R1로 안 쪼갠 시점 설명 등) — `.agents/ARCHITECTURE.md`가 최신 기준이니 README도 맞춰서 갱신하면 좋음, 급하지 않음.

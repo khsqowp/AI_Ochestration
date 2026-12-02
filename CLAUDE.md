@@ -36,7 +36,7 @@
 
 ## Cloudflare / 도메인 (khsqowp1.my)
 
-- Cloudflare 계정: `Kknd03255@naver...`(대시보드 표시 기준), zone ID `c78c04d4128f3768b1a7b193c897ae7f`, 무료 플랜, DNS 레코드 200개 중 몇 개만 사용 중.
+- Cloudflare 계정: 사용자 개인 계정(이메일은 문서에 적지 않음 — Cloudflare 대시보드 로그인으로 확인), zone ID `c78c04d4128f3768b1a7b193c897ae7f`, 무료 플랜, DNS 레코드 200개 중 몇 개만 사용 중.
 - Tunnel 이름 **Ochestration** (Tunnel ID `cc985378-6620-4fc0-a7b2-876083169cd4`), `TUNNEL_TOKEN` 방식(리모트 관리형) — ingress 라우팅은 로컬 `config.yml`이 아니라 **Cloudflare 대시보드 → Networking → Tunnels → Ochestration → Routes** 탭에서 "Add route → Published application"으로 관리한다.
 - 현재 라우트:
   - `lab.khsqowp1.my` — Published application, 메인 오피스/트레이딩 대시보드 (`web` 컨테이너, nginx:80, docker-compose 상 `5173:80`)

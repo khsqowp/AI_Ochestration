@@ -31,6 +31,8 @@
 
 ---
 
+> AI 에이전트(Claude Code/Codex CLI/Gemini CLI)로 이 저장소를 여는 경우 [AGENTS.md](AGENTS.md)와 [`.agents/`](.agents/) 문서부터 읽으세요 — 현재 상태(`STATUS.md`)·인수인계(`HANDOFF.md`)·운영 절차가 거기 있습니다.
+
 ## 이 저장소는 무엇인가
 
 개인이 혼자 운영하는 **"AI 사무실"** 컨셉의 자동화 플랫폼입니다. 2D 오피스 대시보드 안에 여러 역할의 AI 에이전트(PM · 팀장 · 수집 담당 · 검토 담당 · 아카이브 담당)가 배치되어 있고, 보안/경제 분야 정보를 자동 수집 → 상호 검토 → 팀장 종합 → PM 승인 → 지식 아카이브(Obsidian 호환 Markdown) 저장까지의 파이프라인을 처리합니다.
@@ -44,8 +46,10 @@
 | 🏢 **2D 오피스 대시보드** | 에이전트들이 실제로 "일하는" 모습을 시각화한 React 기반 UI |
 | 📰 **보안/경제 정보 수집** | 등록된 출처를 주기적으로 크롤링 → Gemini/DeepSeek/GPT 멀티모델 검토 파이프라인 → Markdown 아카이브 |
 | 🗂️ **지식 아카이브(Obsidian 호환)** | 원본 보존(`inbox/archive_ochestration/`) + AI가 가공한 노트(`obsidian/`) 분리 저장, 중복 병합·주간 정리 자동화 |
-| 📅 **보안 캘린더** | 보안 이벤트/세미나/인시던트를 월별로 추적 |
-| 📈 **트레이딩 대시보드** | 크립토 실거래(펀딩비 차익거래) · 국장/미장 모의투자 스윙봇 · 모멘텀 로테이션 백테스트 현황을 실시간 표시 |
+| 📅 **보안 캘린더** | 보안 이벤트/세미나/인시던트를 월별로 추적 + Dreamhack·CTFtime에서 CTF 일정 자동 수집 |
+| 🛡️ **보안 진단 도구 모음** (`/dashboard/diag`) | 치트시트/페이로드 빌더, 네트워크 진단, Burp 연동(History 서버 모드·Comparer), JS 파서, 웹훅 캐처 등 60종 이상 |
+| 📈 **트레이딩 대시보드** | 크립토 실거래(펀딩비 차익거래·코인 스윙) · 국장/미장(EM10·VOLREG-R1) 모의투자 · 모멘텀 로테이션 실거래 현황을 **조회만**(실제 매매 로직은 Coin_Trade) |
+| 🔔 **업데이트 알림** | 로그인 시 그동안 못 본 기능 변경사항을 1회성 팝업으로 모아서 안내 |
 | 🔁 **n8n 워크플로 연동** | 일정·웹훅·재시도가 필요한 실행 흐름(다이제스트 발송, Slack 알림 등)을 n8n이 전담 |
 | 💰 **LLM 비용 추적** | Gemini/DeepSeek/GPT/Bedrock 호출 비용을 모델별로 추정·집계, 월 예산 초과 시 대시보드에 경고 |
 
@@ -103,7 +107,9 @@ AI_Ochestration/
 │       ├── sources/         # 수집 사이트 등록/크롤링/배치 제출
 │       ├── tasks/           # PM·팀장·수집·검토 에이전트 워크플로
 │       ├── todo/            # 할 일 목록
-│       └── trading/         # 트레이딩 상태 REST 컨트롤러 (크립토/국장/미장/모멘텀)
+│       ├── trading/         # 트레이딩 상태 REST 컨트롤러 — 조회 전용 (크립토/국장/미장 EM10·VOLREG-R1/모멘텀)
+│       ├── updates/         # 로그인 업데이트 팝업 — 사용자별 "본 날짜"만 저장
+│       └── webhook/         # 웹훅 캐처 (공개, 로그인 불필요)
 ├── frontend/                # React + TypeScript (Vite)
 │   └── src/App.tsx          # 오피스 대시보드 + 전체 트레이딩 대시보드 UI
 ├── n8n/workflows/           # 다이제스트·아카이브·트레이딩 중단 알림 워크플로 템플릿
@@ -151,16 +157,18 @@ Gemini 수집 호출은 기본 최대 15분(`GEMINI_TIMEOUT_SECONDS`)까지 대�
 
 ## 트레이딩 대시보드 & Coin_Trade
 
-`backend/src/main/java/com/orchestration/trading/`의 4개 컨트롤러가 각각 아래 봇들의 상태 파일을 읽어 REST API로 내려줍니다.
+`backend/src/main/java/com/orchestration/trading/`의 컨트롤러들이 각각 아래 봇들의 상태 파일을 읽어 REST API로 내려줍니다. 2026-12-02 기준 (`GET .../state`는 전체 응답, `.../summary`는 홈 대시보드 타일용 경량 응답):
 
-| API | 대상 봇 | 실행 저장소 |
-|---|---|---|
-| `GET /api/trading/state` | 펀딩비 차익거래 (실거래) | Coin_Trade |
-| `GET /api/trading/kr/state` | 국내주식 스윙 (모의투자) | Coin_Trade |
-| `GET /api/trading/us/state` | 미국주식 스윙 (모의투자) | Coin_Trade |
-| `GET /api/trading/momentum-rotation/state` | 모멘텀 로테이션 (백테스트/페이퍼) | Coin_Trade |
+| API | 대상 봇 | 실행 저장소 | 상태 |
+|---|---|---|---|
+| `GET /api/trading/state` | 펀딩비 차익거래 (실거래) | Coin_Trade | 라이브 |
+| `GET /api/trading/kr/state`, `.../kr/summary` | 국내주식 로테이션 (모의투자) | Coin_Trade | 라이브 |
+| `GET /api/trading/us-em10/state` | 미장 로테이션 EM10 (모의투자) | Coin_Trade | **상태 파일 없음 — 러너 미구축, 승인 대기** |
+| `GET /api/trading/volreg-r1/state` | 미장 로테이션 VOLREG-R1 (모의투자) | Coin_Trade | 라이브 |
+| `GET /api/trading/momentum-rotation/state`, `.../summary` | 모멘텀 로테이션 (실거래) | Coin_Trade | 라이브 |
+| `GET /api/trading/coin-swing6/state` | 코인 스윙 (실거래) | Coin_Trade | 라이브 |
 
-각 봇 컨테이너가 Docker named volume에 JSON 상태 파일을 쓰면, `api` 서비스가 해당 볼륨을 읽기 전용(`:ro`)으로 마운트해서 읽습니다 — 매매 로직과 대시보드 표시 로직이 완전히 분리되어 있는 구조입니다. 실제 매매 전략의 상세 설명은 [Coin_Trade README](https://github.com/khsqowp/Coin_Trade)를 참고하세요.
+각 봇 컨테이너가 Docker named volume에 JSON 상태 파일을 쓰면, `api` 서비스가 해당 볼륨을 읽기 전용(`:ro`)으로 마운트해서 읽습니다 — 매매 로직과 대시보드 표시 로직이 완전히 분리되어 있는 구조입니다. 실제 매매 전략의 상세 설명은 [Coin_Trade README](https://github.com/khsqowp/Coin_Trade)를 참고하세요. 좀 더 자세한 현재 상태/진행 중인 작업은 [`.agents/STATUS.md`](.agents/STATUS.md), [`.agents/TASKS.md`](.agents/TASKS.md) 참고.
 
 ## 파일 저장소 & n8n
 
