@@ -81,6 +81,7 @@ class SecurityConfig {
 
         // 개인 할 일 목록 — 계정별로 스코프되어 있어 USER+ADMIN 모두 자신의 항목을 읽고 쓸 수 있어야 함
         .requestMatchers("/api/todos/**").authenticated()
+        .requestMatchers("/api/dashboard-updates/**").authenticated()
 
         // 개선 제보 — 작성과 조회는 로그인 사용자, 개인/전체 조회 범위는 FeedbackService에서 계정 기준으로 제한
         .requestMatchers("/api/feedback/**").authenticated()

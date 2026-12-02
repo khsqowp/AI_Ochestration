@@ -4,6 +4,7 @@ import { useAppState } from '../context/AppState'
 import { NotificationStack } from '../components/shared'
 import { TodoFloating } from '../components/Todo'
 import { FeedbackNotificationBell } from '../components/FeedbackNotificationBell'
+import { DashboardUpdatePopup } from '../components/DashboardUpdatePopup'
 import { CurlCommandModeProvider } from '../context/CurlCommandMode'
 
 const NAV: { to: string; label: string; end?: boolean; adminOnly?: boolean; external?: boolean }[] = [
@@ -46,6 +47,7 @@ export function AppShell() {
     </header>
     <main className="app-main"><CurlCommandModeProvider><Outlet/></CurlCommandModeProvider></main>
     <NotificationStack notices={notices} onDismiss={dismissNotice}/>
+    <DashboardUpdatePopup/>
     <TodoFloating items={todos.items} onAdd={todos.add} onToggle={todos.toggle}/>
   </div>
 }

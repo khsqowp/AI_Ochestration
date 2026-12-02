@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react'
 
-type UpdateGroup = {
+export type UpdateGroup = {
   date: string
   items: string[]
 }
 
 // Public-facing product updates, kept separate from private task execution history.
-const updates: UpdateGroup[] = [
+export const updates: UpdateGroup[] = [
+  {
+    date: '2026-12-02',
+    items: [
+      '진단 도구 목록에 웹훅 캐처 바로가기 추가',
+      '로그인 시 확인하지 않은 업데이트가 있으면 안내 팝업으로 모아서 보여주는 기능 추가',
+    ],
+  },
   {
     date: '2026-11-30',
     items: [

@@ -3,7 +3,7 @@ import {
   AppWindow, Binary, Bomb, Bug, CloudCog, Compass, Crosshair, Database,
   FileCode2, FlaskConical, FolderSearch, GitBranch, GitCompare, Globe, History,
   KeyRound, Layers, Network, Radar, SearchCheck, ServerCog, ServerCrash, SquareTerminal,
-  Terminal, Wifi,
+  Terminal, Webhook, Wifi,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { CHEATSHEET_CATEGORIES } from '../cheatsheet-data'
@@ -59,6 +59,9 @@ export function DiagnosticsPage() {
           </Link>
           <Link className="diag-tile" to="/dashboard/diag/burp-comparer">
             <GitCompare size={20}/><span>Burp Comparer</span>
+          </Link>
+          <Link className="diag-tile" to="/webhook">
+            <Webhook size={20}/><span>웹훅 캐처</span>
           </Link>
           {isAdmin && <Link className="diag-tile" to="/dashboard/diag/burp-history-viewer">
             <History size={20}/><span>Burp History 뷰어</span>
