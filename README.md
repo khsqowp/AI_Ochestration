@@ -163,7 +163,7 @@ Gemini 수집 호출은 기본 최대 15분(`GEMINI_TIMEOUT_SECONDS`)까지 대�
 |---|---|---|---|
 | `GET /api/trading/state` | 펀딩비 차익거래 (실거래) | Coin_Trade | 라이브 |
 | `GET /api/trading/kr/state`, `.../kr/summary` | 국내주식 로테이션 (모의투자) | Coin_Trade | 라이브 |
-| `GET /api/trading/us-em10/state` | 미장 로테이션 EM10 (모의투자) | Coin_Trade | **상태 파일 없음 — 러너 미구축, 승인 대기** |
+| `GET /api/trading/em10/state` | 미장 로테이션 EM10 (모의투자) | Coin_Trade | **상태 파일 없음 — 러너 미구축, 승인 대기** |
 | `GET /api/trading/volreg-r1/state` | 미장 로테이션 VOLREG-R1 (모의투자) | Coin_Trade | 라이브 |
 | `GET /api/trading/momentum-rotation/state`, `.../summary` | 모멘텀 로테이션 (실거래) | Coin_Trade | 라이브 |
 | `GET /api/trading/coin-swing6/state` | 코인 스윙 (실거래) | Coin_Trade | 라이브 |

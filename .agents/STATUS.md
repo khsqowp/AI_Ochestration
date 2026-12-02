@@ -2,6 +2,16 @@
 
 > 세션 시작/종료 시 이 파일을 갱신한다. 맨 위가 최신.
 
+## 2026-12-02 (Claude Code, 신규 세션 검증 — 완료)
+
+**완료: 컨텍스트 없는 새 세션으로 문서/실제 상태 정합성 검증, 발견된 불일치 수정.** HEAD `5d73f61`에서 시작.
+
+- OAB 관련 아래 "미해결" 목록(2026-12-02 Claude 섹션 32번째 줄)과 AGENTS.md의 "OAB 미확인" 문구는 **당시 기준 사실, 지금은 stale** — `.mcp.json` 등록(`b634eba`)으로 해소됨, AGENTS.md 본문을 직접 갱신(과거 날짜 기록은 그대로 보존).
+- `.claude/worktrees/agent-*` 9개 정리는 실제로 완료됐음(`git worktree list`로 재확인, Orca 워크트리 3개만 남음) — 32번째 줄의 "정리 안 됨" 메모는 그 시점 이후 처리된 것, `TASKS.md` 완료 항목이 맞음.
+- README.md `GET /api/trading/us-em10/state`는 틀린 경로였음 — 실제 컨트롤러는 `@RequestMapping("/api/trading/em10")` + `@GetMapping("/state")`라 `/api/trading/em10/state`가 맞다. README 수정함.
+- CLAUDE.md 이메일 제거(`b634eba`) 재확인, 현재 흔적 없음.
+- `product-updates.generated.json` 미추적 확인 재검증, `TASKS.md` 기록과 일치.
+
 ## 2026-12-02 (Codex, 공통 컨텍스트 병합 — 완료)
 
 **완료: 기존 공통 문서와 앞선 보안·로직 감사 기록을 대조해 인수인계를 갱신했다.** 시작 시 저장소 HEAD와 `origin/main`은 `e01c072`로 같았다. 이 작업은 문서만 다뤘으며 애플리케이션 코드, `.env`, 서버에는 손대지 않았다.

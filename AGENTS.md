@@ -40,6 +40,6 @@
 7. 기존 코드/설정을 문서화 목적만으로 바꾸지 않는다. 이 AGENTS.md/.agents/ 체계는 **추가**이고, 기존 `CLAUDE.md`·`README.md`의 내용을 대체하거나 삭제하지 않는다.
 8. 실제 코인/트레이딩 작업 요청이 들어오면(이 저장소 바깥 얘기라도) 먼저 1번 규칙을 재확인하고, Coin_Trade 저장소 쪽 세션(예: "리눅스 투자 세션")으로 넘긴다.
 
-## 세션 간 통신에 대한 사실 확인 (추정 아님)
+## 세션 간 통신에 대한 사실 확인 (추정 아님, 2026-12-02 갱신)
 
-이 저장소에는 "Open Agent Bridge" 같은 별도 설치된 크로스-에이전트 메시징 툴이 **확인되지 않았다**. 실제로 쓰이고 있는 것은 Claude Code 자체의 세션 간 메시징(`ListAgents`/`SendMessage`)뿐이고, 이건 **같은 머신에서 열린 다른 Claude Code 세션끼리만** 된다 — Codex CLI나 Gemini CLI 세션과는 실시간으로 연결돼 있지 않다. 그래서 이 `.agents/` 문서 체계가 Codex/Gemini/Claude 세션 사이의 실질적인 "메시지 전달 수단" 역할을 한다: 파일로 적어두고, 다음 세션이 파일을 읽는 방식. 자세한 건 [`.agents/HANDOFF.md`](.agents/HANDOFF.md).
+Open Agent Bridge(OAB)는 실제로 설치돼 있고, `.mcp.json`(저장소 루트, git 추적됨)으로 프로젝트 단위 MCP 서버로 등록됐다 — `~/.codex/config.toml`에 `[mcp_servers.open-agent-bridge]` 항목이 있어 Codex CLI는 바로 연결된다. Claude Code는 보안상 새 MCP 서버를 세션마다 수동 승인해야 해서 `claude mcp list`에 "Pending approval"로 뜰 수 있다 — 다음에 `claude`를 새로 띄울 때 승인하면 연결된다. `handoff` MCP도 Claude/Codex/Gemini 설정에 등록돼 있다. 다만 **OAB는 Gemini CLI를 지원하지 않는다** — 그래서 Gemini가 끼는 작업에서는 여전히 이 `.agents/` 문서 체계(파일로 적어두고 다음 세션이 읽는 방식)가 실질적인 "메시지 전달 수단"이다. Claude Code 자체의 세션 간 메시징(`ListAgents`/`SendMessage`)은 같은 머신에서 열린 다른 Claude Code 세션끼리만 된다. 자세한 건 [`.agents/HANDOFF.md`](.agents/HANDOFF.md).
