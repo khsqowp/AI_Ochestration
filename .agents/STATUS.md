@@ -2,6 +2,16 @@
 
 > 세션 시작/종료 시 이 파일을 갱신한다. 맨 위가 최신.
 
+## 2026-12-02 (Codex, 공통 컨텍스트 병합 — 완료)
+
+**완료: 기존 공통 문서와 앞선 보안·로직 감사 기록을 대조해 인수인계를 갱신했다.** 시작 시 저장소 HEAD와 `origin/main`은 `e01c072`로 같았다. 이 작업은 문서만 다뤘으며 애플리케이션 코드, `.env`, 서버에는 손대지 않았다.
+
+- 시작 전 작업 트리에는 `inbox/archive_ochestration/.gitkeep`, `inbox/game-leaderboards/leaderboards.json`, `inbox/notebook-images/...png`의 삭제가 있었다. 기존 세션 기록도 이 세 삭제가 당시부터 남아 있었고 원인이 불명이라고 적고 있으므로 복원하거나 스테이징하지 않는다.
+- 문서 대조 도중 `CLAUDE.md`에 Cloudflare 계정 표시 이메일을 제거하는 별도 변경이 나타났다. 다른 세션의 변경으로 취급하고 내용을 보존하며 이 작업의 커밋에 넣지 않는다.
+- `.env` 값은 읽지 않았다. 운영 `AUTH_ENABLED`, 토큰 재발급 여부, 서버 DB 마이그레이션 및 런타임 상태는 이번 작업에서 확인하지 않는다.
+- Open Agent Bridge 서버는 이 Codex 실행의 MCP 목록에 나타나지 않았고 Claude CLI도 사용할 수 없었다. 작업 중 `.mcp.json`이 새로 생기고 `.agents/TASKS.md`가 별도 변경되는 등 다른 세션의 동시 작업 징후가 확인됐다. `TASKS.md`에는 OAB 연결 완료라고 적혔지만 `.mcp.json`은 untracked이고 MCP 목록에 OAB가 없어 연결 여부는 확인되지 않는다. Codex 앱 스레드 도구 호출도 앱 서버 라우팅 문제로 사용할 수 없었으므로, 이 저장소 문서와 현재 접근 가능한 Codex 작업 기록만 근거로 삼았다.
+- 보안감사 작업 이력·검증·잔여 운영 항목은 `HANDOFF.md`, 기술 선택은 `DECISIONS.md`, 과거 예약 커밋 실패 및 다중 JVM 제한은 `TROUBLESHOOTING.md`, 테스트 시점/한계는 `WORKFLOW.md`에 병합했다. `TASKS.md`는 감사 항목을 포함해 다른 세션의 변경과 같은 파일에서 수정 상태이므로 통째로 스테이징·커밋하지 않고 원본 상태를 보존한다.
+
 ## 2026-12-02 (Claude Code, 세션 `session_01LFUUCj545LsqyQAK6vZK5F`)
 
 **작업 중 (없음, 방금 완료)** — HEAD는 `ca7aaba`. `git status`에 두 가지가 남아있을 수 있는데 둘 다 의도된 것이다: (1) 이 `.agents/`+`AGENTS.md`+`GEMINI.md`+`CLAUDE.md` 문서화 작업 자체(다음 커밋으로 올라갈 것), (2) `inbox/archive_ochestration/.gitkeep` 등 3개 파일 삭제 — 이건 이 세션이 시작하기 전부터 이미 있던, 이 작업과 무관한 미해결 변경이다(건드리지 않고 그대로 둠, 왜 삭제됐는지 불명 — 다음 세션이 확인해도 됨).

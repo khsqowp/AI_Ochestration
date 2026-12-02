@@ -2,7 +2,38 @@
 
 > 새 에이전트 세션(Claude Code든 Codex CLI든 Gemini CLI든)이 이 대화를 전혀 모른 채로 열렸다면, 이 파일부터 읽어라.
 
-## 지금 상태 (2026-12-02 기준)
+## 최신 인수인계 (Claude Code, 2026-12-02, 추가 작업 — 아래 Codex 항목에 이어서)
+
+**이 세션이 바로 아래 Codex 세션과 거의 동시에 `.agents/*` 파일들을 편집했다 — 실제로 관찰된 교차 세션 동시 편집 사례.** 서로 덮어쓰지 않고 각자 위에 덧붙이는 방식으로 충돌 없이 끝남 — `AGENTS.md`의 세션 업데이트 규칙이 실전에서 작동하는 걸 직접 확인한 셈.
+
+- **Open Agent Bridge / Handoff 설치·연동 상태 — Codex의 위 15번 줄 설명은 지금 틀렸다, 아래가 맞다(실측):**
+  - 둘 다 실제로 설치돼 있다: `open-agent-bridge`(`/Users/user/.local/share/agent-tools/open-agent-bridge`, CLI `oab`), `handoff`(`/Users/user/.local/share/agent-tools/handoff/handoff.js`, 프로젝트 격리 프록시 `~/.local/bin/handoff-project-mcp.js`).
+  - `handoff`는 Claude Code/Codex/Gemini CLI 전부 전역(글로벌) 등록이 이미 돼 있었다(`claude mcp list`, `~/.codex/config.toml`, `~/.gemini/settings.json` 전부에서 확인) — 설계 자체가 "각 CLI의 마지막 세션"을 돌려주는 전역 개념이라 프로젝트별로 scope할 방법이 없다(이 점은 추정이 아니라 `handoff-project-mcp.js` 소스 확인함).
+  - `open-agent-bridge`는 **Gemini CLI를 지원하지 않는다**(`oab init --client` 선택지가 `claude|codex|opencode|antigravity|pi`뿐, `antigravity`는 Gemini와 다른 별도 Google 툴). 이번에 `cd /Users/user/CODE/Ochestration && oab init --client claude,codex --project /Users/user/CODE/Ochestration -y`로 실행해서 이 저장소에 `.mcp.json`을 새로 작성(커밋함)하고, Codex는 즉시 연결 확인(`oab doctor`에서 "All required checks passed"), **Claude Code는 보안상 새 MCP 서버를 세션마다 수동 승인해야 해서 지금은 "Pending approval" 상태다 — 다음에 `claude`를 새로 띄우면 뜨는 승인 프롬프트를 사용자가 눌러야 끝난다.** 이건 이 세션(=지금 이 글을 쓰고 있는 세션)이 대신 해줄 수 없는 유일한 남은 수동 단계.
+  - 결론: Gemini CLI는 `handoff`로는 이미 연동돼 있고, `open-agent-bridge`로는 애초에 지원 대상이 아니다 — "Gemini CLI까지 프로젝트 단위 연동"은 그 툴의 기능 범위 밖이라 더 할 게 없다.
+- **`.claude/worktrees/agent-*` 9개 전부 삭제함**(안전성 확인 후): 각각 `git log main..<branch>`로 main 대비 unique 커밋 0개, 업커밋 변경사항 없음(`frontend/node_modules` 미추적 폴더 하나뿐) 확인하고 `git worktree remove --force` + `git branch -D`. `/Users/user/orca/workspaces/Ochestration/{chimaera,finback,humpback}`는 다른 도구(Orca)가 쓰는 걸로 보여 손 안 댐.
+- **CLAUDE.md 이메일 제거**: Codex가 "다른 세션의 변경"으로 보존해둔 그 수정, 실제로는 **이 세션이 이번에 한 작업**이다(사용자가 명시적으로 지시함) — git-tracked였고(`219d624`부터), 이력 재작성 없이 현재 파일만 수정. 혼선 없게 여기 명확히 적어둔다.
+- **`product-updates.generated.json`**: 확인 결과 **git에 추적 안 됨**(`.gitignore:14`에 명시적 제외) — 이 Mac 로컬에만 있는 1회성 산출물, 운영 서버엔 없을 가능성 높음. Codex의 위 목록엔 안 나오던 새 확인 사실.
+- **README.md**: 핵심 기능 표·트레이딩 API 표·디렉터리 구조를 2026-12-02 현재 상태(EM10/VOLREG-R1 분리, 진단 도구 모음, 업데이트 팝업, `updates`/`webhook` 백엔드 패키지)에 맞게 갱신, 맨 위에 AGENTS.md 포인터 추가.
+- 이 모든 변경은 별도 커밋으로 올라간다 — `git log`에서 이 세션 이후 커밋 메시지로 찾아라(커밋 하기 전에 이 핸드오프를 썼으니, 정확한 sha는 다음 세션이 `git log --oneline -10`으로 확인).
+
+## 최신 인수인계 (Codex, 2026-12-02)
+
+- 이 문서 병합 작업 시작 시 로컬 `main`과 `origin/main`은 `e01c0726fe377a19df73f64d9b5d823f21f54a12`로 일치했다. 바로 앞 커밋은 다른 세션이 만든 공통 문서 체계(`docs: add cross-agent AGENTS.md/.agents context system`)다. 이후 문서 전용 변경을 별도 커밋할 수 있으니 다음 세션은 항상 `git status`, `git log -1`, `git rev-parse origin/main`으로 다시 확인한다.
+- 보안·로직 감사 구현은 `59b318be65a022e2f5915146a8cb42657f8a5f02` (`fix: harden uploads, persistence, and service limits`, 2026-12-02 05:32 KST)에 포함되어 `origin/main`에 푸시됐다. 이 커밋 뒤에도 `f295ee7`, `5999fee`, `3bf723a`, `6a3cdb0`, `ca7aaba` 등 기능/복구 커밋이 추가되었으며, 이 문서 병합 작업 시작 시 최신 HEAD는 `e01c072`였다. 59b 이후 수정이 감사 파일을 덮어쓴 흔적은 현재 git 이력상 없다.
+- 감사는 Codex 에이전트 4명이 서로 다른 시작 영역에서 두 차례 점검하고, 별도 검토 및 재검증을 거쳤다. 59b 커밋 시점의 검증은 백엔드 374 테스트 통과, 프론트엔드 109 테스트 통과, TypeScript, Compose 설정, `git diff --check` 통과였다. 이 숫자는 **59b 시점의 기록**이며 이후 CTF·파일 스캔 코드가 바뀌었으므로 현재 테스트 수/결과를 대신하지 않는다.
+- 구현 요점: Burp History 단일 업로드 512 MiB·전체 본문 저장 2 GiB 상한, 청크·진행 중 작업 제한과 DB 전역 저장량 예약/잠금, stale 업로드·파싱 정리, 요청/삭제/파싱 경합 완화; 증적 파일 사용자별 5 MiB/100 MiB 제한 및 사용자 범위 중복 처리; 캘린더 이벤트 저장과 블랙박스 세션 상태 갱신의 트랜잭션 경계 분리; Nginx 요청·연결 제한; Vector의 Docker API 접근을 제한 프록시로 좁히고 로깅 컨테이너 재수집을 제외했다. 상세 파일은 `git show --stat 59b318b`로 확인한다.
+- 보안 기준은 OWASP ASVS를 참조했고 Docker/Vector 공식 문서로 Docker API 프록시 접근 방식과 로그 소스를 대조했다. Codex Security 플러그인은 설치·접속할 수 없어 사용하지 않았고, 외부 동적 취약점 스캐너도 실행하지 않았다.
+- 05:30 KST 1회 자동 커밋 예약은 예정 시각에 실행되지 않았다. 진행 중 Git 프로세스가 없음을 확인한 뒤 약 05:32 KST에 단 한 번 수동 커밋·푸시했고 원격 SHA 일치를 확인했다. 이 작업에서는 Linux 서버 접속, DB 마이그레이션 실행, `nginx -t`, 배포 상태 확인을 하지 않았다.
+- 다음 운영 점검 때만 확인할 미해결 항목: 서버의 V20 MySQL 마이그레이션 적용 여부와 Nginx 런타임 설정, 운영 `AUTH_ENABLED`, Cloudflare 전달 IP 헤더를 신뢰하는 원본 직접 접근 가능성, Telegram 토큰 재발급 여부. `.env`/토큰 값을 출력하지 말고, 운영 점검은 별도 승인·접근 범위에 따라 수행한다. 다중 JVM에서 파일 단위 parse/delete 락이 공유되지 않는 점도 잔여 설계 한계다(전체 저장량 쿼터는 DB 잠금으로 공유).
+- 당시 작업 트리에서 발견한 세 개 `inbox/` 파일 삭제는 시작 전부터 존재한다고 기존 기록에 남아 있고 원인이 확인되지 않았다. 2026-12-02 16:38 KST에 `CLAUDE.md`에서 계정 이메일을 제거하는 변경도 별도로 나타났다. 이 두 종류의 사용자/다른 세션 변경은 이번 문서 병합에서 스테이징하지 않는다.
+- Open Agent Bridge MCP 서버는 이 실행의 MCP 리소스 목록에서 보이지 않았고 Claude CLI도 설치되어 있지 않아 Claude/Gemini transcript를 열지 못했다. Codex 앱의 thread 조회 도구도 호출 불가였다. 이 작업 중 `.mcp.json`이 새로 생기고 `.agents/TASKS.md` 및 `CLAUDE.md`가 별도로 변경되는 동시 세션 흔적이 보였다. `.agents/TASKS.md`에는 OAB 연결 완료라고 적혔지만, 현재 `git status`에서는 `.mcp.json`이 untracked이고 현재 MCP 리소스 목록에도 OAB가 없으므로 연결 완료 여부는 **상충/미검증**이다. 설정 파일 내용은 읽거나 스테이징하지 않았다. 해당 세션의 작업이 끝난 뒤 안전하게 설정을 검토하고 MCP 재로드/승인 상태를 확인할 다음 세션이 필요하다. 따라서 이번 인수인계는 저장소 문서·git 기록·현재 대화에서 검증 가능한 내용만 합쳤으며, 다른 AI 세션의 비공개 작업 내역까지 읽었다고 주장하지 않는다.
+
+## 이전 Claude 체크포인트 (2026-12-02, 당시 HEAD `ca7aaba`)
+
+> 아래 내용은 공통 문서 체계를 만들던 Claude 세션 시점의 스냅샷이다. 현재 HEAD와 이후 변경은 위의 최신 인수인계를 우선하고, 과거 설명은 당시 경위 보존용으로만 읽는다.
+
+### 당시 상태
 
 - HEAD: `ca7aaba` (origin/main과 동기화됨, 자동배포로 서버에도 반영 확인됨) — 단, 이 `.agents/` 문서 체계 자체는 아직 그 다음 커밋으로 올라가는 중일 수 있다, `git log -1`로 실제 최신 커밋 확인해라.
 - `git status`에 `inbox/archive_ochestration/.gitkeep` 등 3개 파일 삭제가 남아있는 건 이 문서화 작업과 무관한 이전부터의 상태다(`STATUS.md` 참고) — 이걸 보고 작업 트리가 "안 깨끗하다"고 당황하지 마라, 그냥 같이 딸려오는 미해결 항목이다.

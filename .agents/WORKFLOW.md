@@ -22,6 +22,14 @@
 - 백엔드: JUnit5 + Mockito, 74개 테스트 파일(`find backend/src/test -name "*.java" | wc -l`). **`@SpringBootTest`를 쓰는 테스트가 현재 0개다** — 즉 실제 MySQL 스키마/Flyway 마이그레이션에 대해 검증하는 통합 테스트가 없다. 이게 2026-12-02에 CTF 카테고리 ENUM 불일치(`Data truncated for column 'category'`)가 `mvn test`를 전부 통과하고도 운영에서 터진 직접적인 원인이다(`TROUBLESHOOTING.md`). 스키마에 영향 주는 변경을 할 때는 **단위 테스트 통과를 스키마 정합성의 증거로 쓰지 말 것** — 가능하면 실제 서버 DB에 `SHOW COLUMNS`로 직접 확인.
 - 프론트엔드: `vitest`(일부), 주로 `tsc --noEmit` + 수동/Playwright 검증 위주.
 
+### 2026-12-02 보안·로직 감사 커밋의 검증 기록 (`59b318b`, 역사적 결과)
+
+- 실행: 백엔드 `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home PATH=/opt/homebrew/opt/openjdk@21/bin:/opt/homebrew/bin:/usr/bin:/bin /opt/homebrew/bin/mvn -o test`; 결과 374 tests, 0 failures/errors.
+- 실행: 프론트엔드 `npm test -- --run` 14개 파일/109 tests 통과, 뒤이어 `npx tsc -b --pretty false` 통과.
+- `docker compose --env-file /dev/null -f ops/linux/docker-compose.logging.yml config --quiet`와 `git diff --check` 통과. 같은 시점의 `npm run build`도 통과했으나 번들 크기 500 KiB 초과 경고와 Box2D의 브라우저 외부화 경고가 남았다. 이 결과들은 뒤에 추가된 CTF·파일 탐색 변경까지 검증하지 않는다.
+- 05:30 KST에 예약한 Codex 1회 자동화가 예정 시각에 실행되지 않았다. 실행 중인 Git 프로세스가 없음을 확인하고 약 05:32 KST에 수동으로 단일 커밋/푸시한 뒤 로컬·원격 SHA를 대조했다. 예약은 성공을 보장하지 않으므로 반드시 결과를 확인하고, 실행 중인 작업이 있을 때 수동 재실행하지 않는다.
+- 이 감사는 Linux 운영 서버, 실제 MySQL V20 적용, Nginx 런타임, 운영 `.env`/인증 설정을 검사하지 않았다. 푸시 성공은 자동배포 또는 운영 정상화의 증거가 아니다.
+
 ## 커밋 메시지
 
 Conventional commits 스타일(`feat:`, `fix:`, `perf:`, `docs:`, `test:` 등) + 본문에 "왜"를 설명. Claude Code 세션은 끝에 attribution trailer(`Co-Authored-By:`, `Claude-Session:`)를 붙이는 관례가 있는데, **그 줄의 정확한 내용(모델명, 세션 URL)은 매 세션의 시스템 안내에서 그때그때 주어진다** — 여기에 고정된 값을 적어두면 금방 틀린 정보가 된다, 하드코딩하지 말고 그 세션 시작 시 받은 값을 그대로 쓸 것. Codex CLI/Gemini CLI는 이런 trailer 관례가 없다 — 각자 도구의 기본 커밋 스타일을 따르면 된다.
