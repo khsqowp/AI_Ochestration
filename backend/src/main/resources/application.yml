@@ -31,6 +31,13 @@ spring:
     multipart:
       max-file-size: 512MB
       max-request-size: 520MB
+  task:
+    scheduling:
+      # Default pool size is 1 -- every @Scheduled method (15 of them) shares one thread. FileIntakeService's
+      # 30s file scan walks 300k+ rows and can occupy that thread for minutes, starving every other scheduled
+      # job (this is why CtfCalendarSyncService never ran in production despite firing on schedule).
+      pool:
+        size: 10
 server:
   forward-headers-strategy: framework
 management:
