@@ -5,21 +5,23 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import com.orchestration.n8n.N8nDispatcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.orchestration.n8n.N8nDispatcher;
 
 @Service
 public class FileIntakeService {
@@ -46,11 +48,8 @@ public class FileIntakeService {
     Files.createDirectories(obsidianRoot());
   }
 
-  // 매 스캔마다 트리 전체(web/ 크롤 캐시 포함 1만4천+ 파일)를 걸으면서 파일마다 existsBySourcePath
-  // 쿼리를 날리면 실행마다 DB 왕복 수만 건이 튀어 mysql CPU가 수초간 90%대로 치솟는다(실측). 이미
-  // 등록된 옛 파일은 mtime이 지난 스캔 이후로 바뀔 일이 없으므로, lastScanAt 이후 수정된 파일만 걸러
-  // DB에 물어보면 정상 상태에서는 왕복이 거의 0건으로 준다. 인스턴스 필드라 재시작하면 한 번은 전체
-  // 재검사하지만(허용 가능한 1회 비용), 그 뒤로는 새/변경 파일만 본다.
+  // lastScanAt 이후 수정된 파일만 후보로 좁혀 정상 상태의 DB 조회량을 줄이고, 재시작 뒤 전체 재검사
+  // 때도 후보의 존재 여부는 파일별 왕복 대신 1000개씩 배치 조회한다.
   private volatile Instant lastScanAt = Instant.EPOCH;
 
   // 파일시스템/마운트에 따라 mtime이 초 단위로 반올림될 수 있어, 다음 커트라인을 스캔 시작 시각보다
@@ -64,9 +63,19 @@ public class FileIntakeService {
     Path root = originalsRoot();
     Instant scanStartedAt = Instant.now();
     try (Stream<Path> paths = Files.walk(root)) {
-      paths.filter(Files::isRegularFile).filter(path -> !path.getFileName().toString().equals(".gitkeep"))
+      List<Path> candidates = paths.filter(Files::isRegularFile).filter(path -> !path.getFileName().toString().equals(".gitkeep"))
           .filter(this::modifiedSinceLastScan)
-          .forEach(this::enqueueIfNew);
+          .toList();
+      if (!candidates.isEmpty()) {
+        List<String> sourcePaths = candidates.stream().map(this::sourcePathOf).toList();
+        Set<String> existingSourcePaths = new HashSet<>();
+        for (int start = 0; start < sourcePaths.size(); start += 1000) {
+          existingSourcePaths.addAll(jobs.findExistingSourcePaths(sourcePaths.subList(start, Math.min(start + 1000, sourcePaths.size()))));
+        }
+        for (int i = 0; i < candidates.size(); i++) {
+          if (!existingSourcePaths.contains(sourcePaths.get(i))) enqueueIfNew(candidates.get(i));
+        }
+      }
       lastScanAt = scanStartedAt.minus(SCAN_CLOCK_SKEW_MARGIN);
     } catch (IOException exception) {
       log.warn("originals_scan_failed root={}", root, exception);
@@ -87,7 +96,7 @@ public class FileIntakeService {
       Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}-");
 
   private Optional<EnqueueResult> enqueueIfNew(Path file) {
-    String sourcePath = originalsRoot().relativize(file.toAbsolutePath().normalize()).toString();
+    String sourcePath = sourcePathOf(file);
     if (jobs.existsBySourcePath(sourcePath)) return Optional.empty();
     String fileName = UPLOAD_UUID_PREFIX.matcher(file.getFileName().toString()).replaceFirst("");
     String extension = extensionOf(fileName);
@@ -98,6 +107,10 @@ public class FileIntakeService {
     // that collection run (SourceCollectionService); reprocessing them here would duplicate that work.
     Optional<UUID> analysisTaskId = sourcePath.startsWith("web/") ? Optional.empty() : extraction.analyze(file, sourcePath, fileName, extension);
     return Optional.of(new EnqueueResult(job, analysisTaskId));
+  }
+
+  private String sourcePathOf(Path file) {
+    return originalsRoot().relativize(file.toAbsolutePath().normalize()).toString();
   }
 
   private void dispatchAttempt(FileIntakeJob job, int attempt) {

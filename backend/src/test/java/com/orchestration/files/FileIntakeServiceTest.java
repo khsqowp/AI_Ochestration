@@ -1,26 +1,29 @@
 package com.orchestration.files;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 
 import com.orchestration.n8n.N8nDispatcher;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.attribute.FileTime;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.junit.jupiter.api.extension.ExtendWith;
 
 @ExtendWith(MockitoExtension.class)
 class FileIntakeServiceTest {
@@ -39,6 +42,7 @@ class FileIntakeServiceTest {
   @BeforeEach
   void stubDefaults() {
     when(jobs.existsBySourcePath(anyString())).thenReturn(false);
+    lenient().when(jobs.findExistingSourcePaths(any())).thenReturn(List.of());
     when(jobs.save(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation -> invocation.getArgument(0));
     when(n8nDispatcher.dispatchFileIntake(any())).thenReturn(CompletableFuture.completedFuture(null));
   }
@@ -68,6 +72,22 @@ class FileIntakeServiceTest {
     service.discoverNewOriginals();
 
     verify(jobs, times(1)).existsBySourcePath(anyString());
+    verify(jobs, times(1)).findExistingSourcePaths(any());
+  }
+
+  @Test
+  void scanSkipsFilesAlreadyKnownByBatchLookup() throws IOException {
+    Files.writeString(originals.resolve("known.txt"), "known");
+    Files.writeString(originals.resolve("new.txt"), "new");
+    when(jobs.findExistingSourcePaths(any())).thenReturn(List.of("known.txt"));
+
+    service().discoverNewOriginals();
+
+    verify(jobs, never()).existsBySourcePath("known.txt");
+    verify(jobs).existsBySourcePath("new.txt");
+    org.mockito.ArgumentCaptor<FileIntakeJob> saved = org.mockito.ArgumentCaptor.forClass(FileIntakeJob.class);
+    verify(jobs, times(2)).save(saved.capture());
+    assertThat(saved.getAllValues()).allMatch(job -> job.getSourcePath().equals("new.txt"));
   }
 
   @Test
