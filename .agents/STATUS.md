@@ -1,5 +1,13 @@
 # STATUS — 현재 상태
 
+## 2026-12-03 (Codex, Burp History 뷰어 UI 기능 확장)
+**완료: 단일 HTML 뷰어에 요청한 15개 컬럼, 로컬/서버 주석·하이라이트·필터, 컨텍스트 메뉴, 내보내기를 추가했다** — 시작 시점 HEAD `43fbf2441e74b4b44ae1bccc1f39bbdcf6a0b34d`.
+- 요청·응답 헤더 보기, 필터 설정 모달, CSV/XML 다운로드를 추가했다. 서버 목록의 Title/Cookies는 추가 본문 요청 없이 `—`로 표시한다.
+- 백엔드 현재 구현에서 PATCH, `hasNote`/`hasHighlight`, `highlightColor` 계약을 확인해 연동했다.
+- 검증: HTML에 15개 헤더, 중복 ID 없음, `$()` ID 참조 누락 없음, `node --check` 통과, `git diff --check` 통과. 실제 브라우저 상호작용은 검증하지 않았다.
+- 시작 전에 있던 `inbox/` 파일 3개 삭제 변경은 건드리지 않았다. 커밋/푸시하지 않았다.
+
+
 > 세션 시작/종료 시 이 파일을 갱신한다. 맨 위가 최신.
 
 ## 2026-12-03 (Codex, Burp History 메모/하이라이트 API — 완료)

@@ -1,5 +1,14 @@
 # HANDOFF — 다음 세션 인수인계
 
+## 최신 작업 (Codex, 2026-12-03 — Burp History 뷰어 프런트엔드)
+
+- `frontend/public/diagnostics-fixtures/burp-history-viewer/burp-history-viewer.html`에 15개 컬럼(Title/Notes/Cookies 포함), 로컬 lazy title/cookie 계산, Notes 인라인 편집, 9색 하이라이트, 서버 PATCH 및 annotation 필터를 연결했다.
+- 필터 설정 `<dialog>`, 요청/응답 Headers 보기, 우클릭 복사/curl/하이라이트/메모/브라우저 보기/Save item 메뉴, 현재 필터 결과 XML 저장, 현재 보이는 페이지 CSV 내보내기를 추가했다. 금지된 Repeater/Intruder/Scanner/Comparer/Scope/실시간 재전송/Scan/Collaborator 메뉴 항목은 추가하지 않았다.
+- 서버 목록은 본문 추가 요청을 피하기 위해 Title/Cookies를 `—`로 표시한다. 서버 Save item은 request/response 본문 API를 개별 조회하며 실패한 본문은 빈 필드로 둔다.
+- 검증: HTML header 15개, 중복 ID 없음, JS `$()` ID 참조 누락 없음, 추출 스크립트 `node --check` 통과, `git diff --check` 통과. 실제 브라우저에서 UI 동작은 확인하지 않았다.
+- 백엔드 API 계약은 현재 `BurpHistoryController`/`BurpHistoryService`에서 확인했다. 커밋/푸시하지 않았다. 작업 전부터 존재한 `inbox/` 삭제 3개는 보존했다.
+
+
 > 새 에이전트 세션(Claude Code든 Codex CLI든 Gemini CLI든)이 이 대화를 전혀 모른 채로 열렸다면, 이 파일부터 읽어라.
 
 ## 최신 작업 (Codex, 2026-12-03 — Burp History 주석/하이라이트 API)
