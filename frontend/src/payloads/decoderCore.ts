@@ -9,7 +9,7 @@ export type Charset = 'utf-8' | 'euc-kr'
 
 export const CHARSETS: { id: Charset; label: string }[] = [
   { id: 'utf-8', label: 'UTF-8' },
-  { id: 'euc-kr', label: 'EUC-KR' },
+  { id: 'euc-kr', label: 'EUC-KR (CP949)' },
 ]
 
 const te = new TextEncoder()
