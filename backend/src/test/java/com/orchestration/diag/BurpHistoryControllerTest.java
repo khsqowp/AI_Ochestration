@@ -24,6 +24,34 @@ class BurpHistoryControllerTest {
     ResponseStatusException error=assertThrows(ResponseStatusException.class,()->controller.sources(null,null));
     assertEquals(401,error.getStatusCode().value());
   }
+
+  @Test void patchReturnsUpdatedAnnotation() {
+    UUID owner=UUID.randomUUID(); UUID id=UUID.randomUUID();
+    AuthService.UserProfile principal=new AuthService.UserProfile(owner.toString(),"owner@example.test","Owner",Role.USER);
+    BurpHistoryItem item=new BurpHistoryItem(UUID.randomUUID(),owner,"key","example.test","GET","https://example.test/","/",false,null,null,null,null,null,null,"review",null,null,null,null,null);
+    item.setHighlightColor("blue");
+    BurpHistoryService service=mock(BurpHistoryService.class);
+    when(service.updateAnnotation(id,owner,"review","blue")).thenReturn(item);
+    BurpHistoryController controller=new BurpHistoryController(service,null,owner.toString());
+
+    BurpHistoryController.ItemResponse response=controller.updateItem(id,new BurpHistoryController.UpdateItemRequest("review","blue"),principal,null);
+
+    assertEquals("review",response.comment());
+    assertEquals("blue",response.highlightColor());
+    verify(service).updateAnnotation(id,owner,"review","blue");
+  }
+
+  @Test void patchForAnotherUsersItemReturnsNotFound() {
+    UUID owner=UUID.randomUUID(); UUID id=UUID.randomUUID();
+    AuthService.UserProfile principal=new AuthService.UserProfile(owner.toString(),"owner@example.test","Owner",Role.USER);
+    BurpHistoryService service=mock(BurpHistoryService.class);
+    when(service.updateAnnotation(id,owner,null,"red")).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
+    BurpHistoryController controller=new BurpHistoryController(service,null,owner.toString());
+
+    ResponseStatusException error=assertThrows(ResponseStatusException.class,()->controller.updateItem(id,new BurpHistoryController.UpdateItemRequest(null,"red"),principal,null));
+
+    assertEquals(404,error.getStatusCode().value());
+  }
   @Test void chunkEndpointsReassembleOriginalBytes(@TempDir Path dir) throws Exception {
     UUID owner=UUID.randomUUID();
     BurpHistorySource source=BurpHistorySource.uploading("history.xml",7,owner);

@@ -131,8 +131,14 @@ class BurpHistoryController {
       @RequestParam(required=false) String host,@RequestParam(required=false) String method,@RequestParam(required=false) String status,
       @RequestParam(required=false) String mime,@RequestParam(required=false) String extension,@RequestParam(required=false) String protocol,
       @RequestParam(required=false) UUID sourceId,@RequestParam(required=false) String q,@RequestParam(required=false) String bodyQ,@RequestParam(defaultValue="false") boolean regex,@RequestParam(required=false) String sort,
+      @RequestParam(required=false) Boolean hasNote,@RequestParam(required=false) Boolean hasHighlight,
       @AuthenticationPrincipal AuthService.UserProfile principal,@CookieValue(value=COOKIE,required=false) String token) {
-    return service.search(authorized(principal,token),page,size,host,method,status,mime,extension,protocol,sourceId,q,bodyQ,regex,sort).map(ItemResponse::from);
+    return service.search(authorized(principal,token),page,size,host,method,status,mime,extension,protocol,sourceId,q,bodyQ,regex,sort,hasNote,hasHighlight).map(ItemResponse::from);
+  }
+  @PatchMapping("/items/{id}") ItemResponse updateItem(@PathVariable UUID id,@RequestBody UpdateItemRequest request,
+      @AuthenticationPrincipal AuthService.UserProfile principal,@CookieValue(value=COOKIE,required=false) String token) {
+    UUID user=authorized(principal,token);
+    return ItemResponse.from(service.updateAnnotation(id,user,request.comment(),request.highlightColor()));
   }
   @GetMapping("/items/{id}/request") ResponseEntity<InputStreamResource> request(@PathVariable UUID id,@AuthenticationPrincipal AuthService.UserProfile principal,
       @CookieValue(value=COOKIE,required=false) String token) throws IOException { return body(id,authorized(principal,token),true); }
@@ -170,11 +176,12 @@ class BurpHistoryController {
   record StartUploadRequest(String filename,long totalSize) {}
   record ChunkResponse(int index,long size) {}
   record CompleteUploadRequest(int chunkCount) {}
+  record UpdateItemRequest(String comment,String highlightColor) {}
   record SourceResponse(UUID id,String originalFilename,String status,int itemCount,String errorMessage,long sizeBytes,java.time.Instant uploadedAt,java.time.Instant completedAt) {
     static SourceResponse from(BurpHistorySource s){return new SourceResponse(s.getId(),s.getOriginalFilename(),s.getStatus(),s.getItemCount(),s.getErrorMessage(),s.getSizeBytes(),s.getUploadedAt(),s.getCompletedAt());}
   }
   record ItemResponse(UUID id,UUID sourceId,String host,String method,String url,String path,boolean hasParams,String statusCode,
-      Long responseLength,String mimeType,String extension,String protocol,String ip,String comment,String capturedAt,Long requestSize,Long responseSize) {
-    static ItemResponse from(BurpHistoryItem i){return new ItemResponse(i.getId(),i.getSourceId(),i.getHost(),i.getMethod(),i.getUrl(),i.getPath(),i.isHasParams(),i.getStatusCode(),i.getResponseLength(),i.getMimeType(),i.getExtension(),i.getProtocol(),i.getIp(),i.getComment(),i.getCapturedAt(),i.getRequestSize(),i.getResponseSize());}
+      Long responseLength,String mimeType,String extension,String protocol,String ip,String comment,String highlightColor,String capturedAt,Long requestSize,Long responseSize) {
+    static ItemResponse from(BurpHistoryItem i){return new ItemResponse(i.getId(),i.getSourceId(),i.getHost(),i.getMethod(),i.getUrl(),i.getPath(),i.isHasParams(),i.getStatusCode(),i.getResponseLength(),i.getMimeType(),i.getExtension(),i.getProtocol(),i.getIp(),i.getComment(),i.getHighlightColor(),i.getCapturedAt(),i.getRequestSize(),i.getResponseSize());}
   }
 }

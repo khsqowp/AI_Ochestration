@@ -26,6 +26,7 @@ class BurpHistoryItem {
   @Column(length = 16) private String protocol;
   @Column(length = 64) private String ip;
   @Column(length = 500) private String comment;
+  @Column(name = "highlight_color", length = 16) private String highlightColor;
   @Column(name = "captured_at", length = 64) private String capturedAt;
   @Column(name = "request_body_ref", length = 80) private String requestBodyRef;
   @Column(name = "response_body_ref", length = 80) private String responseBodyRef;
@@ -74,6 +75,9 @@ class BurpHistoryItem {
   String getProtocol() { return protocol; }
   String getIp() { return ip; }
   String getComment() { return comment; }
+  void setComment(String value) { comment = value; }
+  String getHighlightColor() { return highlightColor; }
+  void setHighlightColor(String value) { highlightColor = value; }
   String getCapturedAt() { return capturedAt; }
   Long getRequestSize() { return requestSize; }
   Long getResponseSize() { return responseSize; }

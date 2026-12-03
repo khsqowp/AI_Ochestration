@@ -1,6 +1,7 @@
 # TASKS — 할 일
 
 ## 완료 (최근, 날짜순)
+- [x] Burp History item Notes/하이라이트 PATCH API 및 `hasNote`/`hasHighlight` 검색 필터 추가 (2026-12-03; 지정 테스트 20개 통과, 커밋/푸시 안 함)
 - [x] Clickjacking PoC를 가시 iframe 삽입 확인으로 수정하고 URL 검증·설명·테스트 보강 (2026-12-03; Vitest 112개 통과, TypeScript 통과)
 - [x] 보안·로직 다중 에이전트 감사 및 확인된 자원 제한/트랜잭션 경합 수정 (`59b318b`, 2026-12-02; 4명 독립 점검 두 차례, 단위 테스트/설정 검증 완료)
 - [x] 미장 로테이션 EM10/VOLREG-R1 라이브 페이지 분리 (2026-11-30)

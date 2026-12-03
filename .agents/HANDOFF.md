@@ -2,6 +2,13 @@
 
 > 새 에이전트 세션(Claude Code든 Codex CLI든 Gemini CLI든)이 이 대화를 전혀 모른 채로 열렸다면, 이 파일부터 읽어라.
 
+## 최신 작업 (Codex, 2026-12-03 — Burp History 주석/하이라이트 API)
+
+- 시작 HEAD `a209323`. 신규 V23은 `burp_history_item.highlight_color VARCHAR(16) NULL`을 추가한다. `BurpHistoryItem`에 매핑과 getter/setter, 서비스에 소유권 한정 annotation 수정과 9색 화이트리스트 검증, 컨트롤러에 PATCH `/api/diag/burp-history/items/{id}`와 response 필드, 검색의 `hasNote`/`hasHighlight` 필터를 추가했다. 기존 search 오버로드 체인은 유지했다.
+- 테스트는 직접 서비스/컨트롤러 호출 스타일을 유지했다. `BurpHistoryControllerTest`, `BurpHistorySearchTest`, `BurpHistoryItemWriterTest`, `BurpHistoryParserTest`, `BurpHistoryBodySearchTest` 총 20개 통과. JPA 검증은 H2 `create-drop`; 실제 MySQL에 V23 적용하거나 운영 서버를 확인하지 않았다.
+- PATCH에서 null은 미전달과 구분되지 않아 현재 “변경 없음”, 빈 문자열은 값 해제로 처리한다. API 소비자가 색상 해제 시 빈 문자열을 보내야 한다. 기존 `replaceWith()`는 comment를 파서 값으로 덮어쓰는 코드가 있으나 명시된 범위대로 건드리지 않았다. 재업로드 후 사용자 메모 보존이 필요하면 별도 결정이 필요하다.
+- 커밋/푸시는 하지 않았다. 작업 시작 전 존재하던 `inbox/` 파일 세 개 삭제 상태를 그대로 보존했다.
+
 ## 최신 작업 (Codex, 2026-12-03 — iframe 삽입 확인 도구)
 
 - `frontend/src/payloads/clickjacking.tsx`의 기존 기본 오버레이는 iframe을 `opacity:0.01`로 숨기고 미끼 UI를 덮었다. 따라서 성공적으로 임베드돼도 대상 페이지가 보이지 않아 프레임 차단 여부를 판별할 수 없었다.

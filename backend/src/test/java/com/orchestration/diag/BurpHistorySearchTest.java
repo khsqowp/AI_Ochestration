@@ -34,6 +34,38 @@ class BurpHistorySearchTest {
     assertEquals(400,error.getStatusCode().value());
   }
 
+  @Test void annotationUpdatesPersistAndAnnotationFiltersMatch() {
+    UUID user=UUID.randomUUID(); UUID other=UUID.randomUUID();
+    BurpHistorySource source=sources.saveAndFlush(new BurpHistorySource("annotations.xml","b".repeat(64),1,user));
+    BurpHistoryItem annotated=item(source,user,"notes.example.test","https://notes.example.test/");
+    BurpHistoryItem plain=item(source,user,"plain.example.test","https://plain.example.test/");
+    BurpHistoryItem foreign=item(source,other,"foreign.example.test","https://foreign.example.test/");
+    annotated=items.saveAndFlush(annotated); items.saveAndFlush(plain); items.saveAndFlush(foreign);
+    BurpHistoryService service=new BurpHistoryService(sources,mock(BurpHistoryStorageGuardRepository.class),mock(com.orchestration.auth.AppUserRepository.class),items,null,new BurpHistorySourceStatusWriter(sources),new FileProperties("/tmp","",1));
+
+    BurpHistoryItem updated=service.updateAnnotation(annotated.getId(),user,"  keep this note  ","BLUE");
+    assertEquals("  keep this note  ",updated.getComment());
+    assertEquals("blue",updated.getHighlightColor());
+    assertEquals("blue",items.findById(annotated.getId()).orElseThrow().getHighlightColor());
+    assertEquals(1,service.search(user,0,50,null,null,null,null,null,null,null,null,null,false,null,true,true).getTotalElements());
+    assertEquals(1,service.search(user,0,50,null,null,null,null,null,null,null,null,null,false,null,true,false).getTotalElements());
+    assertEquals(1,service.search(user,0,50,null,null,null,null,null,null,null,null,null,false,null,false,true).getTotalElements());
+    assertEquals(0,service.search(other,0,50,null,null,null,null,null,null,null,null,null,false,null,true,true).getTotalElements());
+  }
+
+  @Test void annotationUpdateRejectsUnknownHighlightAndHidesForeignItems() {
+    UUID user=UUID.randomUUID(); UUID other=UUID.randomUUID();
+    BurpHistorySource source=sources.saveAndFlush(new BurpHistorySource("annotations.xml","c".repeat(64),1,user));
+    BurpHistoryItem row=items.saveAndFlush(item(source,user,"example.test","https://example.test/"));
+    BurpHistoryService service=new BurpHistoryService(sources,mock(BurpHistoryStorageGuardRepository.class),mock(com.orchestration.auth.AppUserRepository.class),items,null,new BurpHistorySourceStatusWriter(sources),new FileProperties("/tmp","",1));
+
+    ResponseStatusException invalid=assertThrows(ResponseStatusException.class,()->service.updateAnnotation(row.getId(),user,null,"neon"));
+    assertEquals(400,invalid.getStatusCode().value());
+    ResponseStatusException hidden=assertThrows(ResponseStatusException.class,()->service.updateAnnotation(row.getId(),other,null,"red"));
+    assertEquals(404,hidden.getStatusCode().value());
+    assertNull(items.findById(row.getId()).orElseThrow().getHighlightColor());
+  }
+
   private BurpHistoryItem item(BurpHistorySource source,UUID user,String host,String url) {
     return new BurpHistoryItem(source.getId(),user,host+"|",host,"GET",url,"/",false,null,null,null,null,null,null,null,
         "2026-01-01",null,null,null,null);

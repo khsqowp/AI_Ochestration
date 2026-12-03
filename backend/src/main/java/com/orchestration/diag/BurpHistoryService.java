@@ -26,6 +26,7 @@ import org.springframework.http.HttpStatus;
 
 @Service
 class BurpHistoryService {
+  private static final Set<String> HIGHLIGHT_COLORS = Set.of("red","orange","yellow","green","cyan","blue","pink","purple","gray");
   static final long MAX_UPLOAD_BYTES = 512L * 1024 * 1024;
   static final long MAX_STORAGE_BYTES = 2L * 1024 * 1024 * 1024;
   private static final int MAX_ACTIVE_CHUNK_UPLOADS_PER_USER = 1;
@@ -233,6 +234,11 @@ class BurpHistoryService {
   }
   Page<BurpHistoryItem> search(UUID user, int page, int size, String host, String method, String status, String mime,
       String extension, String protocol, UUID sourceId, String q, String bodyQ, boolean regex, String sort) {
+    return search(user,page,size,host,method,status,mime,extension,protocol,sourceId,q,bodyQ,regex,sort,null,null);
+  }
+  Page<BurpHistoryItem> search(UUID user, int page, int size, String host, String method, String status, String mime,
+      String extension, String protocol, UUID sourceId, String q, String bodyQ, boolean regex, String sort,
+      Boolean hasNote, Boolean hasHighlight) {
     Map<String,String> allowed = Map.ofEntries(Map.entry("host","host"), Map.entry("method","method"), Map.entry("url","url"),
         Map.entry("path","path"), Map.entry("status","statusCode"), Map.entry("statusCode","statusCode"),
         Map.entry("mime","mimeType"), Map.entry("mimeType","mimeType"), Map.entry("extension","extension"),
@@ -252,6 +258,8 @@ class BurpHistoryService {
       if(bodyMatchIds != null) { if(bodyMatchIds.isEmpty()) p.add(cb.disjunction()); else p.add(root.get("id").in(bodyMatchIds)); }
       exact(p,root,cb,"host",host); exact(p,root,cb,"method",method); exact(p,root,cb,"statusCode",status);
       exact(p,root,cb,"mimeType",mime); exact(p,root,cb,"extension",extension); exact(p,root,cb,"protocol",protocol);
+      if (Boolean.TRUE.equals(hasNote)) p.add(cb.and(cb.isNotNull(root.get("comment")),cb.notEqual(root.get("comment"),"")));
+      if (Boolean.TRUE.equals(hasHighlight)) p.add(cb.isNotNull(root.get("highlightColor")));
       if (sourceId != null) p.add(cb.equal(root.get("sourceId"),sourceId));
       if (q != null && !q.isBlank()) {
         if (regex) { String pattern=q.toLowerCase(Locale.ROOT); p.add(cb.or(cb.isTrue(cb.function("regexp_like", Boolean.class, cb.lower(root.get("host")), cb.literal(pattern))),
@@ -266,6 +274,18 @@ class BurpHistoryService {
     catch (DataAccessException error) { if (regex) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"정규식이 올바르지 않습니다.",error); throw error; }
   }
   BurpHistoryItem item(UUID id, UUID user) { return items.findByIdAndUploadedByUserId(id,user).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)); }
+  @Transactional
+  BurpHistoryItem updateAnnotation(UUID id, UUID user, String comment, String highlightColor) {
+    BurpHistoryItem found=item(id,user);
+    if (comment != null) found.setComment(comment.isBlank()?null:limit(comment,500));
+    if (highlightColor != null) {
+      String color=highlightColor.isBlank()?null:highlightColor.trim().toLowerCase(Locale.ROOT);
+      if (color != null && !HIGHLIGHT_COLORS.contains(color)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"하이라이트 색상이 올바르지 않습니다.");
+      found.setHighlightColor(color);
+    }
+    return items.save(found);
+  }
+  private static String limit(String value,int length) { return value.length()>length?value.substring(0,length):value; }
   Path bodyPath(String hash) {
     if (hash == null || !hash.matches("[0-9a-f]{64}")) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     return Path.of(files.originalsPath()).toAbsolutePath().normalize().resolve("burp-history-bodies").resolve(hash.substring(0,2)).resolve(hash);

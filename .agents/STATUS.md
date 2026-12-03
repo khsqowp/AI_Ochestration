@@ -2,6 +2,15 @@
 
 > 세션 시작/종료 시 이 파일을 갱신한다. 맨 위가 최신.
 
+## 2026-12-03 (Codex, Burp History 메모/하이라이트 API — 완료)
+**완료: 서버 측 Burp History 주석/하이라이트 수정과 필터 추가** — 시작 시점 HEAD `a209323`.
+- 시작 전부터 `inbox/archive_ochestration/.gitkeep`, `inbox/game-leaderboards/leaderboards.json`, `inbox/notebook-images/...png` 삭제가 이미 존재. 이 작업에서 건드리지 않는다.
+- 범위: V23 마이그레이션, `BurpHistoryItem`, `BurpHistoryService`, `BurpHistoryController`, `BurpHistoryControllerTest`, `BurpHistorySearchTest`. 파서/리포지토리/다른 파일은 수정하지 않는다.
+- 변경: `highlight_color` V23, PATCH `/items/{id}`, 소유자 한정 주석/색상 변경, 색상 화이트리스트, `hasNote`/`hasHighlight` 필터, 응답 필드 추가. 검색 기존 오버로드 유지.
+- 검증: 지정 Maven 테스트 5개 모두 통과(총 20 테스트, 실패/오류 0), `git diff --check` 통과. 리포지토리/JPA 스키마는 H2 `create-drop`로 검사했으며 실제 MySQL/Flyway 적용은 확인하지 않음.
+- 주의: PATCH는 null 필드를 변경 없음으로 처리하고 빈 문자열을 비우기 값으로 처리한다. 기존 `replaceWith()`의 comment 복사 동작은 사용자 지시에 따라 변경하지 않았다.
+- 커밋/푸시하지 않는다.
+
 ## 2026-12-03 (Claude Code, Burp History 서버 모드 데이터 유실 버그 수정 — 완료, `71ddeca`)
 
 **완료: `/dashboard/diag/burp-history-viewer` 서버 모드에서 업로드한 히스토리 중 극히 일부만 조회되던
