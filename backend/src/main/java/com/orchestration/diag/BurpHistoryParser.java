@@ -1,7 +1,10 @@
 package com.orchestration.diag;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import javax.xml.stream.*;
 import org.springframework.stereotype.Service;
@@ -72,7 +75,7 @@ class BurpHistoryParser {
     if (path.isBlank() && !url.isBlank()) path = "/";
     String host = v.getOrDefault("host", ""), method = v.getOrDefault("method", "");
     BurpHistoryBodyStore.Body req = body.get("request"), resp = body.get("response");
-    String key = (req != null ? req.ref() : "") + "|" + (resp != null ? resp.ref() : "");
+    String key = hash(host + "\u0001" + method + "\u0001" + url + "\u0001" + (req != null ? req.ref() : "") + "\u0001" + (resp != null ? resp.ref() : ""));
     String status = body.containsKey("response") && !v.getOrDefault("status", "").isBlank() ? v.get("status") : null;
     return new Parsed(key, host, method.isBlank()?"GET":method, url, path, path.contains("?") || url.contains("?"), status,
         number(v.get("responselength")), v.get("mimetype"), nullIfNullExtension(v.get("extension")), v.get("protocol"),
@@ -88,6 +91,10 @@ class BurpHistoryParser {
   private static String joinText(BurpHistoryBodyStore.Body request, BurpHistoryBodyStore.Body response) {
     String left=request==null?"":request.text(), right=response==null?"":response.text();
     if(left.isEmpty()) return right; if(right.isEmpty()) return left; return left+"\n"+right;
+  }
+  private static String hash(String value) {
+    try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
+    catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
   }
   private static Long number(String s) { try { return s == null || s.isBlank() ? null : Long.parseLong(s.trim()); } catch (NumberFormatException e) { return null; } }
   private static String nullIfNullExtension(String s) { return "null".equalsIgnoreCase(s) ? "" : s; }

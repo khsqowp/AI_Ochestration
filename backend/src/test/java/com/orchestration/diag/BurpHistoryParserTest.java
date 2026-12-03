@@ -36,7 +36,7 @@ class BurpHistoryParserTest {
         .parse(xml,new BurpHistorySource("xxe.xml","0".repeat(64),Files.size(xml),UUID.randomUUID())));
     assertTrue(saved.stream().noneMatch(item->"SHOULD_NOT_APPEAR".equals(item.getHost())));
   }
-  @Test void dedupeKeyUsesBothBodyHashes() throws Exception {
+  @Test void dedupeKeyHashesHostMethodUrlAndBothBodyHashes() throws Exception {
     List<BurpHistoryItem> saved=new ArrayList<>();
     BurpHistoryParser parser=new BurpHistoryParser(new BurpHistoryBodyStore(new FileProperties(temp.toString(),"",1)),saved::addAll);
     Path xml=temp.resolve("dedupe.xml");
@@ -47,7 +47,20 @@ class BurpHistoryParserTest {
     assertEquals(saved.get(0).getDedupeKey(),saved.get(1).getDedupeKey());
     assertNotEquals(saved.get(0).getDedupeKey(),saved.get(2).getDedupeKey());
     assertNotEquals(saved.get(0).getDedupeKey(),saved.get(3).getDedupeKey());
-    assertEquals(129,saved.get(0).getDedupeKey().length());
+    assertEquals(64,saved.get(0).getDedupeKey().length());
+  }
+  @Test void itemsWithEmptyBodiesButDifferentUrlsGetDistinctDedupeKeys() throws Exception {
+    List<BurpHistoryItem> saved=new ArrayList<>();
+    BurpHistoryParser parser=new BurpHistoryParser(new BurpHistoryBodyStore(new FileProperties(temp.toString(),"",1)),saved::addAll);
+    Path xml=temp.resolve("empty-bodies.xml");
+    Files.writeString(xml,"<items>"
+        + "<item><host>a.example</host><method>GET</method><url>https://a.example/one</url></item>"
+        + "<item><host>b.example</host><method>GET</method><url>https://b.example/two</url></item>"
+        + "<item><host>a.example</host><method>OPTIONS</method><url>https://a.example/one</url></item>"
+        + "</items>");
+    parser.parse(xml,new BurpHistorySource("empty-bodies.xml","0".repeat(64),Files.size(xml),UUID.randomUUID()));
+    assertEquals(3,saved.size());
+    assertEquals(3,saved.stream().map(BurpHistoryItem::getDedupeKey).distinct().count());
   }
   @Test void capturesOnlyOneHundredThousandDecodedCharactersAndExcludesInvalidUtf8() throws Exception {
     List<BurpHistoryItem> saved=new ArrayList<>();
