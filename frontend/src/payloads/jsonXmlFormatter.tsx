@@ -120,14 +120,15 @@ export function JsonXmlFormatterBuilder() {
     const trimmed = raw.trim()
     if (!trimmed) return { kind: 'empty' }
     const attempts: ('xml' | 'json')[] = trimmed.startsWith('<') ? ['xml', 'json'] : ['json', 'xml']
-    let error: unknown
+    const errors: Partial<Record<'xml' | 'json', unknown>> = {}
     for (const kind of attempts) {
       try {
         if (kind === 'json') return { kind, output: JSON.stringify(JSON.parse(trimmed), null, 2) }
         return { kind, output: prettyXml(trimmed) }
-      } catch (e) { error = e }
+      } catch (e) { errors[kind] = e }
     }
-    return { kind: 'error', message: error instanceof Error ? error.message : String(error) }
+    const primary = errors[attempts[0]]
+    return { kind: 'error', message: primary instanceof Error ? primary.message : String(primary) }
   }, [raw])
   const output = result.kind === 'json' || result.kind === 'xml' ? result.output : result.kind === 'error' ? result.message : ''
   const copy = async () => {
