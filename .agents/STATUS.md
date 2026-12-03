@@ -2,6 +2,25 @@
 
 > 세션 시작/종료 시 이 파일을 갱신한다. 맨 위가 최신.
 
+## 2026-12-03 (Claude Code, Burp History 서버 모드 데이터 유실 버그 수정 — 완료, `71ddeca`)
+
+**완료: `/dashboard/diag/burp-history-viewer` 서버 모드에서 업로드한 히스토리 중 극히 일부만 조회되던
+버그의 근본 원인을 찾아 수정했다.**
+
+- 원인: `BurpHistoryParser.readItem()`의 `dedupeKey`가 요청/응답 **본문 해시만**으로 만들어졌다
+  (`req.ref()+"|"+resp.ref()`). GET/OPTIONS처럼 바디가 없는 요청, `<response>` 자체가 없는 항목,
+  base64 디코딩 실패 항목은 전부 host/method/url이 달라도 같은 키("|" 등)를 공유했다.
+  `BurpHistoryItemWriter.save()`는 같은 키를 가진 행을 최신 것으로 덮어쓰는 교차-소스 업서트를
+  의도적으로 수행하므로(`BurpHistoryItemWriterTest` 기존 테스트가 이 동작을 검증), 실무에서
+  압도적으로 많은 "빈 바디" 항목들이 전부 서로를 덮어써서 마지막 하나만 남았다.
+- 수정: 키를 `sha256(host+method+url+requestBodyRef+responseBodyRef)`로 바꿔 host/method/url까지
+  반영하도록 함. 교차-소스 업서트 설계 자체는 유지(의도된 기능).
+- Codex에 위임(spec28) → diff 직접 리뷰 → `mvn -f backend/pom.xml test -Dtest=BurpHistoryParserTest,BurpHistoryItemWriterTest,BurpHistorySearchTest,BurpHistoryControllerTest,BurpHistoryBodySearchTest` 직접 실행해 전부 통과 확인(5+1+1+7+2건) 후 커밋/푸시.
+- 변경 파일 2개뿐: `BurpHistoryParser.java`, `BurpHistoryParserTest.java`(기존 테스트 길이 단언 수정 + 빈 바디/다른 URL 항목이 별도 행으로 저장되는 회귀 테스트 추가).
+- **열어둔 것**: 프런트엔드 뷰어(`burp-history-viewer.html`)와 실제 Burp History UI의 완전한 기능
+  동등성(컬럼: Comment/Title/Cookies 등 real Burp엔 있지만 이 뷰어엔 없는 컬럼들)은 이번에 손대지
+  않음 — 사용자가 보고한 핵심 증상(데이터 유실)만 해결, UI parity는 별도 요청 시 처리.
+
 ## 2026-12-03 (Codex, iframe 삽입 확인 도구 수정 — 완료)
 
 **완료: Clickjacking PoC의 미리보기가 대상 화면을 숨기던 문제를 수정했다.** 시작 시 HEAD `87d7433`.
