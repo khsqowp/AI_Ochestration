@@ -1,6 +1,7 @@
 # TASKS — 할 일
 
 ## 완료 (최근, 날짜순)
+- [x] Burp History 기존 blob에서 body_text를 ApplicationReady 후 비동기 백필 (2026-12-03; 지정 테스트 7개 파일 통과, git diff --check 통과; 운영 서버 미확인)
 - [x] Burp History 정적 HTML 뷰어 기능 확장: 15개 컬럼, 로컬 지연 Title/Cookies, Notes/하이라이트, 필터 모달, context menu, Headers 보기, XML/CSV 내보내기 (2026-12-03; `node --check`, DOM ID/15컬럼 검사, `git diff --check` 통과; 브라우저 실동작 미검증)
 - [x] Burp History item Notes/하이라이트 PATCH API 및 `hasNote`/`hasHighlight` 검색 필터 추가 (2026-12-03; 지정 테스트 20개 통과, 커밋/푸시 안 함)
 - [x] Clickjacking PoC를 가시 iframe 삽입 확인으로 수정하고 URL 검증·설명·테스트 보강 (2026-12-03; Vitest 112개 통과, TypeScript 통과)

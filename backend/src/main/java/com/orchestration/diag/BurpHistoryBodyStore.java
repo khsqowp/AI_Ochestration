@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 class BurpHistoryBodyStore {
+  static final int TEXT_LIMIT = 100_000;
   private final Path root;
   BurpHistoryBodyStore(FileProperties files) {
     root = Path.of(files.originalsPath()).toAbsolutePath().normalize().resolve("burp-history-bodies");
@@ -21,8 +22,16 @@ class BurpHistoryBodyStore {
     Files.createDirectories(root);
     return new Sink(base64);
   }
+  Path path(String hash) { return root.resolve(hash.substring(0, 2)).resolve(hash); }
+  static String decodeText(byte[] bytes) {
+    try {
+      CharBuffer chars = StandardCharsets.UTF_8.newDecoder()
+          .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+          .decode(ByteBuffer.wrap(bytes));
+      return chars.length() > TEXT_LIMIT ? chars.subSequence(0, TEXT_LIMIT).toString() : chars.toString();
+    } catch (CharacterCodingException invalid) { return ""; }
+  }
   final class Sink implements AutoCloseable {
-    private static final int TEXT_LIMIT = 100_000;
     private final Path temp;
     private final MessageDigest digest;
     private final OutputStream out;

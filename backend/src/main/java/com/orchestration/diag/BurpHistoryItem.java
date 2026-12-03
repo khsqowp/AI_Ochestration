@@ -82,4 +82,5 @@ class BurpHistoryItem {
   Long getRequestSize() { return requestSize; }
   Long getResponseSize() { return responseSize; }
   String getBodyText() { return bodyText; }
+  void setBodyText(String value) { bodyText = value; }
 }

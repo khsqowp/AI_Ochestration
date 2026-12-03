@@ -1,5 +1,12 @@
 # STATUS — 현재 상태
 
+## 2026-12-03 (Codex, Burp History body_text 백필)
+**완료: 기존 Burp History blob에서 body_text를 서버 시작 후 비동기 백필한다** — 시작 시점 HEAD `a8caf58`.
+- 시작 전 작업 트리에 `inbox/` 삭제 3건이 이미 있었으며 보존한다. 커밋/푸시는 하지 않는다.
+- 범위: UTF-8 디코더, 누락 조회, 트랜잭션 배치 백필, ApplicationReady 비동기 실행, 관련 테스트.
+- 변경: 서버 준비 이벤트 후 `burpHistoryExecutor`에서 실행하며, 500건씩 별도 `REQUIRES_NEW` 배치로 저장한다. malformed/missing blob은 빈 문자열로 저장하고 해당 기동에서 반복 처리 루프에 들어가지 않도록 처리했다.
+- 검증: 지정된 Maven 테스트 7개 파일 통과, `git diff --check` 통과. H2/JPA 기반 테스트이며 운영 MySQL/서버는 확인하지 않았다.
+
 ## 2026-12-03 (Codex, Burp History 뷰어 UI 기능 확장)
 **완료: 단일 HTML 뷰어에 요청한 15개 컬럼, 로컬/서버 주석·하이라이트·필터, 컨텍스트 메뉴, 내보내기를 추가했다** — 시작 시점 HEAD `43fbf2441e74b4b44ae1bccc1f39bbdcf6a0b34d`.
 - 요청·응답 헤더 보기, 필터 설정 모달, CSV/XML 다운로드를 추가했다. 서버 목록의 Title/Cookies는 추가 본문 요청 없이 `—`로 표시한다.

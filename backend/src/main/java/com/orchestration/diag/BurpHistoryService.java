@@ -20,6 +20,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
@@ -39,14 +40,46 @@ class BurpHistoryService {
   private final BurpHistoryParser parser;
   private final BurpHistorySourceStatusWriter statusWriter;
   private final FileProperties files;
+  private final BurpHistoryBodyStore bodies;
+  private final BurpHistoryBodyTextBackfillBatch backfillBatch;
   private final Set<UUID> activeParses = java.util.concurrent.ConcurrentHashMap.newKeySet();
   private final ReentrantReadWriteLock parseLifecycle = new ReentrantReadWriteLock();
   private final ReentrantLock[] sourceLocks = createSourceLocks();
+  @Autowired
+  BurpHistoryService(BurpHistorySourceRepository sources, BurpHistoryStorageGuardRepository storageGuards,
+      AppUserRepository users, BurpHistoryItemRepository items, BurpHistoryParser parser,
+      BurpHistorySourceStatusWriter statusWriter, FileProperties files, BurpHistoryBodyStore bodies,
+      BurpHistoryBodyTextBackfillBatch backfillBatch) {
+    this.sources = sources; this.storageGuards = storageGuards; this.users = users; this.items = items;
+    this.parser = parser; this.statusWriter = statusWriter; this.files = files; this.bodies = bodies; this.backfillBatch = backfillBatch;
+  }
   BurpHistoryService(BurpHistorySourceRepository sources, BurpHistoryStorageGuardRepository storageGuards,
       AppUserRepository users, BurpHistoryItemRepository items, BurpHistoryParser parser,
       BurpHistorySourceStatusWriter statusWriter, FileProperties files) {
-    this.sources = sources; this.storageGuards = storageGuards; this.users = users; this.items = items;
-    this.parser = parser; this.statusWriter = statusWriter; this.files = files;
+    this(sources, storageGuards, users, items, parser, statusWriter, files,
+        new BurpHistoryBodyStore(files), new BurpHistoryBodyTextBackfillBatch(items));
+  }
+  void backfillBodyText() {
+    long remaining = items.countMissingBodyText();
+    if (remaining == 0) { log.info("burp_history_body_text_backfill_skip nothing_missing"); return; }
+    log.info("burp_history_body_text_backfill_start remaining={}", remaining);
+    int updated = 0;
+    Set<UUID> emptyBodies = new HashSet<>();
+    while (true) {
+      Page<BurpHistoryItem> page = items.findMissingBodyText(PageRequest.of(0, 500 + emptyBodies.size()));
+      List<BurpHistoryItem> batch = page.getContent().stream().filter(item -> !emptyBodies.contains(item.getId())).toList();
+      if (batch.isEmpty()) break;
+      updated += backfillBatch.save(batch, this::readBodyText);
+      batch.stream().filter(item -> item.getBodyText().isEmpty()).map(BurpHistoryItem::getId).forEach(emptyBodies::add);
+      log.info("burp_history_body_text_backfill_progress updated={}", updated);
+    }
+    if (!emptyBodies.isEmpty()) log.warn("burp_history_body_text_backfill_empty_body count={}", emptyBodies.size());
+    log.info("burp_history_body_text_backfill_done updated={}", updated);
+  }
+  private String readBodyText(String ref) {
+    if (ref == null) return "";
+    try { return BurpHistoryBodyStore.decodeText(Files.readAllBytes(bodyPath(ref))); }
+    catch (IOException missing) { return ""; }
   }
   @Transactional
   BurpHistorySource create(String filename, long size, String hash, UUID user) {
@@ -288,7 +321,7 @@ class BurpHistoryService {
   private static String limit(String value,int length) { return value.length()>length?value.substring(0,length):value; }
   Path bodyPath(String hash) {
     if (hash == null || !hash.matches("[0-9a-f]{64}")) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    return Path.of(files.originalsPath()).toAbsolutePath().normalize().resolve("burp-history-bodies").resolve(hash.substring(0,2)).resolve(hash);
+    return bodies.path(hash);
   }
   private static void exact(List<Predicate> predicates, jakarta.persistence.criteria.Root<BurpHistoryItem> root,
       jakarta.persistence.criteria.CriteriaBuilder cb, String field, String value) { if (value != null && !value.isBlank()) predicates.add(cb.equal(cb.lower(root.get(field)),value.toLowerCase(Locale.ROOT))); }

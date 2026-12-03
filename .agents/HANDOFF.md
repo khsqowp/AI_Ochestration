@@ -1,5 +1,11 @@
 # HANDOFF — 다음 세션 인수인계
 
+## 2026-12-03 (Codex, Burp History body_text 백필 완료)
+- 기존 `burp_history_bodies/<hash 앞 2자리>/<hash>` 파일을 읽어 비어 있는 `body_text`를 채우는 시작 후 비동기 작업을 추가했다. `burpHistoryExecutor`를 재사용하며 500건마다 별도 `REQUIRES_NEW` 컴포넌트에서 저장한다.
+- `BurpHistoryBodyStore.decodeText()`는 엄격한 UTF-8 전체 디코딩, 100,000자 제한, 잘못된 UTF-8 전체 폐기 규칙을 적용한다. 파일이 없거나 디코딩 결과가 빈 행은 현재 기동 내에서 반복 처리하지 않고 경고 로그에 집계한다.
+- 지정한 테스트 7개 파일이 통과했다. 테스트는 H2 `create-drop`을 사용하며 운영 MySQL의 실제 데이터/파일 접근과 배포 후 실행 로그는 검증하지 않았다.
+- 시작 시점부터 있던 `inbox/` 삭제 3건은 보존했고, 커밋/푸시는 하지 않았다.
+
 ## 최신 작업 (Codex, 2026-12-03 — Burp History 뷰어 프런트엔드)
 
 - `frontend/public/diagnostics-fixtures/burp-history-viewer/burp-history-viewer.html`에 15개 컬럼(Title/Notes/Cookies 포함), 로컬 lazy title/cookie 계산, Notes 인라인 편집, 9색 하이라이트, 서버 PATCH 및 annotation 필터를 연결했다.
