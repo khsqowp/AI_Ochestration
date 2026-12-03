@@ -8,6 +8,12 @@ export type UpdateGroup = {
 // Public-facing product updates, kept separate from private task execution history.
 export const updates: UpdateGroup[] = [
   {
+    date: '2026-12-03',
+    items: [
+      'iframe 삽입 확인 도구를 대상 페이지가 가려지지 않고 보이도록 수정하고, 표시 결과와 취약점 영향 판정을 구분',
+    ],
+  },
+  {
     date: '2026-12-02',
     items: [
       '진단 도구 목록에 웹훅 캐처 바로가기 추가',

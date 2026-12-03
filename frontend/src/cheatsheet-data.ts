@@ -105,8 +105,8 @@ export const CHEATSHEET_CATEGORIES: CheatSheetCategory[] = [
         note: 'GET/POST form/JSON 방식별 자동제출 PoC HTML 을 생성합니다.',
       },
       {
-        id: 'clickjacking-poc', name: 'Clickjacking PoC', base: '', options: [],
-        note: '대상 URL을 iframe으로 감싼 PoC HTML을 생성합니다. 로컬에서 열었을 때 대상 페이지가 그대로 로드되면 클릭재킹에 취약합니다.',
+        id: 'clickjacking-poc', name: 'iframe 삽입 확인', base: '', options: [],
+        note: '승인된 대상 페이지가 iframe에 표시되는지 확인합니다. 표시된다는 사실만으로 민감 동작의 악용 영향까지 확정되지는 않습니다.',
       },
       {
         id: 'advanced-payloads', name: 'SSTI / XXE / 역직렬화', base: '', options: [],
