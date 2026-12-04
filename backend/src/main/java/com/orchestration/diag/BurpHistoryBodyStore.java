@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 @Service
 class BurpHistoryBodyStore {
   static final int TEXT_LIMIT = 100_000;
+  static final long MAX_STORED_BODY_BYTES = 10L * 1024 * 1024;
   private final Path root;
   BurpHistoryBodyStore(FileProperties files) {
     root = Path.of(files.originalsPath()).toAbsolutePath().normalize().resolve("burp-history-bodies");
@@ -85,10 +86,13 @@ class BurpHistoryBodyStore {
           else { chars.flip(); int remaining = TEXT_LIMIT - text.length(); if (remaining > 0) text.append(chars, 0, Math.min(remaining, chars.remaining())); }
         }
         close();
-        String hash = HexFormat.of().formatHex(digest.digest()); Path target = root.resolve(hash.substring(0, 2)).resolve(hash);
-        Files.createDirectories(target.getParent());
-        try { Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE); }
-        catch (FileAlreadyExistsException duplicate) { Files.deleteIfExists(temp); }
+        String hash = HexFormat.of().formatHex(digest.digest());
+        if (size <= MAX_STORED_BODY_BYTES) {
+          Path target = root.resolve(hash.substring(0, 2)).resolve(hash);
+          Files.createDirectories(target.getParent());
+          try { Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE); }
+          catch (FileAlreadyExistsException duplicate) { Files.deleteIfExists(temp); }
+        } else Files.deleteIfExists(temp);
         return new Body(hash, size, binary ? "" : text.toString());
       } catch (IllegalArgumentException invalidBase64) { close(); Files.deleteIfExists(temp); return null; }
     }

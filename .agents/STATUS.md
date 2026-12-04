@@ -7,6 +7,13 @@
 
 # STATUS — 현재 상태
 
+## 2026-12-04 (Codex, Burp History 큰 본문 원본 저장 제한)
+**완료: 10 MiB 초과 본문은 해시/메타데이터를 유지하고 원본 blob 저장을 건너뛴다** — 시작 시점 HEAD `fa52beab64058632988f1e484a722c566a8bd5b9`.
+- 시작 시 작업 트리는 깨끗했다. `BurpHistoryBodyStore`와 저장소 테스트만 변경하며 dedupe key, 기존 blob 정리, 커밋/푸시는 범위 밖이다.
+- `MAX_STORED_BODY_BYTES=10 MiB`; 크기 초과 시 임시 파일만 삭제한다. content SHA-256 ref, 크기, 기존 텍스트 추출(최대 `TEXT_LIMIT`)은 유지한다.
+- 다운로드 엔드포인트는 ref가 있어도 파일이 없으면 `NOT_FOUND`를 반환한다. 추가 변경하지 않았다.
+- 지정 Maven 테스트 5개 파일 통과(종료 코드 0). 초과 본문 두 개의 상이한 ref/파일 부재/정확한 크기/텍스트 상한과 임계값 본문 저장을 테스트했다. 커밋/푸시하지 않았다.
+
 ## 2026-12-03 (Codex, Burp History body_text 백필)
 **완료: 기존 Burp History blob에서 body_text를 서버 시작 후 비동기 백필한다** — 시작 시점 HEAD `a8caf58`.
 - 시작 전 작업 트리에 `inbox/` 삭제 3건이 이미 있었으며 보존한다. 커밋/푸시는 하지 않는다.

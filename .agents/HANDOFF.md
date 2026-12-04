@@ -1,5 +1,11 @@
 # HANDOFF — 다음 세션 인수인계
 
+## 2026-12-04 (Codex, Burp History 큰 본문 저장 제한 완료)
+- `BurpHistoryBodyStore`는 원본 본문이 10 MiB를 초과하면 임시 파일을 삭제하고 content-addressed blob으로 옮기지 않는다. 해시 digest는 전 바이트로 계산하며 `Body.ref`, `Body.size`, 100,000자 제한 텍스트는 그대로 반환한다.
+- 테스트는 10 MiB+1 바이트짜리 서로 다른 본문 둘의 해시 차이/파일 부재/크기, `TEXT_LIMIT` 텍스트 유지, 정확히 10 MiB인 본문의 파일 저장을 확인한다.
+- 지정 테스트 `BurpHistoryBodyStoreTest,BurpHistoryParserTest,BurpHistoryItemWriterTest,BurpHistoryBodySearchTest,BurpHistoryBodyTextBackfillTest` 통과(종료 코드 0). 다운로드 엔드포인트는 누락된 blob에 `NOT_FOUND`를 반환함을 확인했다.
+- 기존 큰 blob은 제거하지 않았다. 변경 파일은 store, store test, `.agents/STATUS.md`, `.agents/TASKS.md`, 이 handoff다. 커밋/푸시하지 않았다.
+
 ## 2026-12-04 (Codex, Burp History 동일 응답 표시 그룹화 완료)
 - 서버 `ItemResponse`가 기존 content-addressed `responseBodyRef`를 반환한다. 뷰어의 `동일 응답 묶기` 토글은 host/method/url/status/응답 body ref(서버), 또는 로컬 응답 텍스트 32비트 롤링 해시로 표시상 묶는다. 로컬 응답 해시는 지연 계산해 item에 캐시한다.
 - 응답 없는 항목 및 서버 body ref가 없는 항목은 묶지 않는다. 서버는 현재 페이지 안에서만 그룹화하고, 로컬은 필터된 목록에서 그룹 단위 페이지네이션한다. 펼친 각 항목은 기존 선택/상세/우클릭 동작을 유지한다. 원본 데이터 배열과 CSV/XML 내보내기는 변경하지 않았다.
