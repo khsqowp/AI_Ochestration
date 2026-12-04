@@ -32,6 +32,22 @@ class BurpHistoryItemWriterTest {
     assertThat(saved.get(0).getMethod()).isEqualTo("POST");
   }
 
+  @Test void preservesExistingCommentAndHighlightWhenReplacingSameKey() {
+    UUID user=UUID.randomUUID();
+    BurpHistorySource source=sources.saveAndFlush(new BurpHistorySource("annotated.xml","f".repeat(64),1,user));
+    BurpHistoryItem existing=item(source,user,"annotated-key","old.example","GET");
+    existing.setComment("keep this note"); existing.setHighlightColor("purple");
+    items.saveAndFlush(existing);
+    BurpHistoryItem replacement=item(source,user,"annotated-key","new.example","POST");
+
+    new BurpHistoryItemWriter(items,entityManager).save(java.util.List.of(replacement));
+
+    var saved=items.findByUploadedByUserIdAndDedupeKeyIn(user,java.util.List.of("annotated-key")).get(0);
+    assertThat(saved.getComment()).isEqualTo("keep this note");
+    assertThat(saved.getHighlightColor()).isEqualTo("purple");
+    assertThat(saved.getHost()).isEqualTo("new.example");
+  }
+
   private BurpHistoryItem item(BurpHistorySource source,UUID user,String key,String host,String method) {
     return new BurpHistoryItem(source.getId(),user,key,host,method,"https://"+host,"/",false,"200",1L,"text/html","html","https",null,null,"2026-01-01",null,null,0L,1L);
   }

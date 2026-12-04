@@ -1,6 +1,8 @@
 # TASKS — 할 일
 
 ## 완료 (최근, 날짜순)
+- [x] Burp History 백엔드 Antigravity 리뷰 finding 7건 수정: attempted 상태 영구화/V26, ID 기반 managed 배치 백필, comment 보존, 본문 검색 2,000건 제한·예외 처리, 10 MiB 읽기 가드, 5 GiB 문구, quote-only 검색 무시 (2026-12-04; 전체 Maven 396건 통과, 요청 Burp History 6개 클래스 통과, diff check 통과; MySQL 마이그레이션 미실행, 커밋/푸시 안 함)
+- [x] Burp History 뷰어(`burp-history-viewer.html`) 코드 리뷰 발견 사항 10건 수정: #1 XSS sandbox wrapper, #2 curl 이스케이프/인용, #3 XML base64/이스케이프/최신 메모, #5 바이너리 그룹화 충돌, #6 editNote 버블링, #7 그룹화 페이지 리셋, #8 CSV 페이지·그룹 반영, #9 서버 모드 무효 필터 리로드/dirty 가드, #15 `_responseHash` IndexedDB 제외, #16 메모/하이라이트 후 필터 즉시 재적용 (2026-12-04; `<script>` 구문 파싱, `/bin/sh` curl 왕복, 20KB base64 왕복, `git diff --check` 통과, 커밋/푸시 안 함)
 - [x] Burp History 중단 UPLOADING을 30분 후 정리하고 cleanup cron을 10분 간격으로 변경; PARSING 6시간 유지 (2026-12-04; 지정 테스트 10건 통과, diff check 통과, 커밋/푸시 안 함)
 - [x] Burp History 본문 원본 저장을 10 MiB로 제한하고 초과 본문의 SHA-256 ref/크기/body_text는 유지 (2026-12-04; 지정 테스트 5개 파일 통과, 커밋/푸시 안 함)
 - [x] Burp History 뷰어에서 동일 응답 요청을 로컬/서버 표시 그룹으로 접고 펼침 (2026-12-04; API responseBodyRef 노출, 지정 테스트 12건·node --check·15개 컬럼 확인; 브라우저 확인은 사용자 수행)

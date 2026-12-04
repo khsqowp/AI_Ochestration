@@ -161,7 +161,7 @@ class BurpHistoryController {
     byte[] buffer=new byte[64*1024]; long copied=0; int count;
     while((count=input.read(buffer))!=-1) {
       copied+=count;
-      if(copied>limit) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Burp History 파일은 512 MiB 이하만 업로드할 수 있습니다.");
+      if(copied>limit) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Burp History 파일은 5 GiB 이하만 업로드할 수 있습니다.");
       output.write(buffer,0,count);
     }
     return copied;

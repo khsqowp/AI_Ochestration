@@ -1,3 +1,10 @@
+## 2026-12-04 (Antigravity, Burp History 뷰어 프론트엔드 리뷰 수정 완료)
+- `frontend/public/diagnostics-fixtures/burp-history-viewer/burp-history-viewer.html`의 코드 리뷰 발견 사항 10건(#1, #2, #3, #5, #6, #7, #8, #9, #15, #16)을 수정했다. `backend/`는 다른 에이전트와 동시 작업 중이라 건드리지 않았고, 커밋/푸시도 하지 않았다.
+- 보안/핵심 수정: "Show response in browser"가 응답 HTML을 `blob:` URL로 직접 열지 않고 `sandbox=""` iframe wrapper blob으로 감싸 스크립트 실행(XSS)을 차단했다(#1). `curlFromText()`의 `'\''` 이스케이프 버그(`"'\''"` → `"'\\''"`)와 `-X` 메서드 미인용을 고쳤다(#2).
+- 데이터/UI 정합성 수정: `itemXml()`은 서버 모드에서 `escXmlAttr`/`escXmlText`와 8192바이트 청크 `bytesToBase64()`(`<request/response base64="true">`)를 쓰도록 변경했고, 로컬 모드는 `itemElement(item).cloneNode(true)` 후 `<comment>`를 최신 `item.comment`로 갱신해 직렬화한다(#3). 로컬 중복 그룹화에서 `displayOnly` 바이너리 응답은 해시 `null`로 처리해 길이 충돌을 막았고(#5), `_responseHash`가 IndexedDB에 저장/잔존하지 않도록 `dbPutAll`/`loadText`에 정리 로직을 추가했다(#15).
+- 상호작용/필터/내보내기 수정: `editNote()` input에 `mousedown`/`click` `stopPropagation()` 추가(#6), `groupDuplicates` 토글 시 로컬 `page=0` 리셋(#7), CSV export가 현재 페이지 오프셋과 그룹화/펼침 상태를 반영하도록 수정(#8), 서버 모드에서 로컬 전용 필터 입력 비활성화·무효 리로드 제거 및 `filtersEnabled`/`hasNote`/`hasHighlight` 변경 시 `loadServerItems({submit:true})` 호출로 `serverQueryDirty` 가드 우회(#9), `setHighlight()`/`editNote()` 완료 후 로컬은 `applyFilters()`, 서버는 관련 필터 활성 시 `loadServerItems({force:true})`로 즉시 재적용(#16).
+- 검증: 추출 `<script>` `new Function()` 구문 파싱, `curlFromText` 악성 입력 `/bin/sh` 리터럴 왕복 테스트, `bytesToBase64` 20KB 바이너리 왕복 테스트, `git diff --check` 모두 통과. 브라우저 UI 실동작은 미검증.
+
 ## 2026-12-04 (Codex, Burp History 중단 업로드 자동 정리 완료)
 - `BurpHistoryService.cleanupExpiredUploads()`에서 UPLOADING은 30분, PARSING은 6시간 cutoff를 쓴다. 잠금·상태 전이·업로드 청크 정리 로직은 그대로다.
 - `BurpHistoryUploadCleanup` 기본 cron은 `0 */10 * * * *` (Asia/Seoul)이다.
@@ -5,6 +12,13 @@
 - 지정 Maven 명령으로 `BurpHistoryUploadCleanupTest` 9건과 `BurpHistoryStorageGuardConcurrencyTest` 1건 통과, 실패/오류 0. `git diff --check` 통과. 시작 HEAD `2b56d99`, 시작 전 트리 clean. 커밋/푸시는 하지 않았다.
 
 # HANDOFF — 다음 세션 인수인계
+
+## 2026-12-04 (Codex, Burp History 백엔드 리뷰 수정 완료)
+- Antigravity 백엔드 finding 7건 수정: V26은 `body_text_attempted`를 추가하고 기존 non-empty `body_text` 행을 바로 시도 완료로 표기한다. 백필은 attempted=false인 body 참조 행만 500개씩 조회하고 UUID를 배치 트랜잭션에 전달해 `findAllById`로 managed 로드 후 `saveAll`/`flush`/`clear`한다. 빈 결과·바이너리·읽기 실패도 시도 완료로 남긴다.
+- `replaceWith()`는 기존 nonblank comment와 highlightColor를 보존한다. 본문 전문 검색은 최대 2,000 ID만 반환하고, ID 쿼리 예외도 기존 `DataAccessException` 처리 경로에 포함했다. 따옴표 제거 뒤 빈 검색어는 body 필터 없이 처리한다. body 파일은 `readAllBytes` 전에 10 MiB 크기를 확인하고 Controller의 잔여 업로드 오류 문구는 5 GiB로 맞췄다.
+- 추가 회귀 검증: 백필 결과 attempted 상태·재실행 시 재스캔 방지, ID 기반 배치 저장, 중복 키 재업로드 주석/하이라이트 보존, 따옴표만 있는 검색어 무시.
+- 전체 명령 `JAVA_HOME=$(/usr/libexec/java_home -v 22.0.2) mvn -q -f backend/pom.xml test` 통과: 396건, 실패/오류/건너뜀 0. 요청한 Burp History 6개 테스트 클래스도 통과. `git diff --check` 통과. 테스트는 H2 포함 로컬 테스트이며 실제 MySQL/Flyway V26 적용은 확인하지 않았다.
+- 프론트엔드 파일은 별도 리뷰 작업의 동시 변경으로 보존했다. 커밋/푸시하지 않았다.
 
 ## 2026-12-04 (Codex, Burp History 큰 본문 저장 제한 완료)
 - `BurpHistoryBodyStore`는 원본 본문이 10 MiB를 초과하면 임시 파일을 삭제하고 content-addressed blob으로 옮기지 않는다. 해시 digest는 전 바이트로 계산하며 `Body.ref`, `Body.size`, 100,000자 제한 텍스트는 그대로 반환한다.

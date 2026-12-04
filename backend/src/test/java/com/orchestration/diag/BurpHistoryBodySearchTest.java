@@ -34,4 +34,16 @@ class BurpHistoryBodySearchTest {
 
     verify(items,never()).findIdsByBodyText(anyString(),anyString());
   }
+
+  @Test void ignoresBodyQueryMadeOnlyOfQuotes() {
+    BurpHistoryItemRepository items=mock(BurpHistoryItemRepository.class);
+    when(items.findAll(any(org.springframework.data.jpa.domain.Specification.class),any(PageRequest.class)))
+        .thenReturn(new PageImpl<>(List.of()));
+    BurpHistorySourceRepository sources=mock(BurpHistorySourceRepository.class);
+    BurpHistoryService service=new BurpHistoryService(sources,mock(BurpHistoryStorageGuardRepository.class),mock(com.orchestration.auth.AppUserRepository.class),items,null,new BurpHistorySourceStatusWriter(sources),new FileProperties("/tmp","",1));
+
+    service.search(UUID.randomUUID(),0,10,null,null,null,null,null,null,null,null,"\"\"\"",false,null);
+
+    verify(items,never()).findIdsByBodyText(anyString(),anyString());
+  }
 }

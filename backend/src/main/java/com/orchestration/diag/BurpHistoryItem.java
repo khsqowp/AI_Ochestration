@@ -33,6 +33,7 @@ class BurpHistoryItem {
   @Column(name = "request_size") private Long requestSize;
   @Column(name = "response_size") private Long responseSize;
   @Column(name = "body_text", columnDefinition = "MEDIUMTEXT") private String bodyText;
+  @Column(name = "body_text_attempted", nullable = false) private boolean bodyTextAttempted;
   @Column(name = "uploaded_by_user_id", nullable = false, columnDefinition = "BINARY(16)") private UUID uploadedByUserId;
   protected BurpHistoryItem() {}
   BurpHistoryItem(UUID sourceId, UUID userId, String key, String host, String method, String url, String path,
@@ -49,15 +50,19 @@ class BurpHistoryItem {
     this.responseLength = responseLength; mimeType = mime; this.extension = extension; this.protocol = protocol;
     this.ip = ip; this.comment = comment; this.capturedAt = capturedAt; requestBodyRef = requestRef;
     responseBodyRef = responseRef; this.requestSize = requestSize; this.responseSize = responseSize; this.bodyText = bodyText;
+    bodyTextAttempted = bodyText != null;
   }
   UUID getId() { return id; }
   String getDedupeKey() { return dedupeKey; }
   void replaceWith(BurpHistoryItem value) {
     sourceId=value.sourceId; dedupeKey=value.dedupeKey; host=value.host; method=value.method; url=value.url; path=value.path;
     hasParams=value.hasParams; statusCode=value.statusCode; responseLength=value.responseLength; mimeType=value.mimeType;
-    extension=value.extension; protocol=value.protocol; ip=value.ip; comment=value.comment; capturedAt=value.capturedAt;
+    extension=value.extension; protocol=value.protocol; ip=value.ip;
+    if (comment == null || comment.isBlank()) comment=value.comment;
+    if (highlightColor == null) highlightColor=value.highlightColor;
+    capturedAt=value.capturedAt;
     requestBodyRef=value.requestBodyRef; responseBodyRef=value.responseBodyRef; requestSize=value.requestSize;
-    responseSize=value.responseSize; bodyText=value.bodyText; uploadedByUserId=value.uploadedByUserId;
+    responseSize=value.responseSize; bodyText=value.bodyText; bodyTextAttempted=value.bodyTextAttempted; uploadedByUserId=value.uploadedByUserId;
   }
   UUID getSourceId() { return sourceId; }
   String getRequestBodyRef() { return requestBodyRef; }
@@ -83,4 +88,6 @@ class BurpHistoryItem {
   Long getResponseSize() { return responseSize; }
   String getBodyText() { return bodyText; }
   void setBodyText(String value) { bodyText = value; }
+  boolean isBodyTextAttempted() { return bodyTextAttempted; }
+  void setBodyTextAttempted(boolean value) { bodyTextAttempted = value; }
 }

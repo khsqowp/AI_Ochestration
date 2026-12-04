@@ -1,3 +1,9 @@
+## 2026-12-04 (Antigravity, Burp History 뷰어 프론트엔드 리뷰 수정)
+**완료: `burp-history-viewer.html` 코드 리뷰 발견 사항 10건(#1, #2, #3, #5, #6, #7, #8, #9, #15, #16)을 수정했다** — 시작 시점 HEAD `d1401e3`.
+- 대상 파일은 `frontend/public/diagnostics-fixtures/burp-history-viewer/burp-history-viewer.html` 단일 파일이며 `backend/`는 건드리지 않았다(다른 에이전트 동시 작업 중).
+- 수정 요약: (#1) Show response in browser에 `sandbox=""` iframe wrapper blob 적용, (#2) `curlFromText` 셸 싱글쿼트 이스케이프(`'\\''`) 및 `-X` 메서드 인용, (#3) `itemXml()` 서버 모드 `escXmlAttr`/`escXmlText` + 청크 base64 인코딩 및 로컬 모드 `cloneNode` 기반 최신 `item.comment` 반영, (#5) `getItemResponseHash`에서 `displayOnly` 바이너리 응답은 `null` 반환, (#6) `editNote` input에 `mousedown`/`click` `stopPropagation` 추가, (#7) `groupDuplicates` 변경 시 로컬 `page=0` 리셋, (#8) CSV export에 현재 페이지 오프셋 및 그룹화/펼침 상태 반영, (#9) 서버 모드에서 로컬 전용 필터 비활성화·무효 리로드 제거 및 `filtersEnabled`/`hasNote`/`hasHighlight` 변경 시 `{submit:true}` 전달, (#15) `dbPutAll`/`loadText`에서 `_responseHash` 캐시 정리, (#16) `setHighlight`/`editNote` 후 활성 필터 즉시 재적용(`applyFilters` 및 서버 모드 조건부 `loadServerItems({force:true})`).
+- 검증: `<script>` 블록 추출 후 `new Function()` 구문 파싱 통과, `curlFromText` 악성 페이로드(`'; rm -rf /; echo '`) `/bin/sh` 리터럴 왕복 검증 통과, `bytesToBase64` 20KB 바이너리 왕복 검증 통과, `sandbox=""` wrapper 확인, `git diff --check` 통과. 커밋/푸시하지 않았다.
+
 ## 2026-12-04 (Codex, Burp History 중단 업로드 자동 정리)
 **완료: 끊긴 UPLOADING 자동 정리 cutoff를 30분, 실행 주기를 10분으로 단축했다** — 시작 시점 HEAD `2b56d99`.
 - 시작 전 작업 트리는 깨끗했다. `PARSING` 6시간 cutoff와 업로드 주변 로직은 유지했다.
@@ -12,6 +18,12 @@
 - Parser/Writer, 저장 행, 내보내기, 조회 쿼리 및 시작 전 inbox 변경 상태에 손대지 않았다. 커밋/푸시하지 않았다.
 
 # STATUS — 현재 상태
+
+## 2026-12-04 (Codex, Burp History 백엔드 리뷰 수정)
+**완료: Antigravity 리뷰의 Burp History 백엔드 7개 finding을 수정했다** — 시작 시점 HEAD `d1401e3`.
+- V26 `body_text_attempted`, ID 기반 백필 배치/managed reload, 재업로드 주석 보존, 본문 검색 2,000건 상한과 예외 처리, 10 MiB 읽기 방어, 5 GiB 오류 문구, 따옴표 전용 검색 무시를 반영했다.
+- 전체 Maven 테스트 396건 통과(실패/오류/건너뜀 0). 요청한 Burp History 테스트 6개 클래스도 모두 통과, `git diff --check` 통과. 실제 MySQL의 V26 적용은 확인하지 않았다.
+- 프론트엔드는 수정하지 않았다. 별도 프론트엔드 리뷰 작업의 동시 변경은 보존했다. 커밋/푸시는 하지 않았다.
 
 ## 2026-12-04 (Codex, Burp History 큰 본문 원본 저장 제한)
 **완료: 10 MiB 초과 본문은 해시/메타데이터를 유지하고 원본 blob 저장을 건너뛴다** — 시작 시점 HEAD `fa52beab64058632988f1e484a722c566a8bd5b9`.

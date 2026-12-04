@@ -57,28 +57,29 @@ class BurpHistoryService {
       AppUserRepository users, BurpHistoryItemRepository items, BurpHistoryParser parser,
       BurpHistorySourceStatusWriter statusWriter, FileProperties files) {
     this(sources, storageGuards, users, items, parser, statusWriter, files,
-        new BurpHistoryBodyStore(files), new BurpHistoryBodyTextBackfillBatch(items));
+        new BurpHistoryBodyStore(files), new BurpHistoryBodyTextBackfillBatch(items, null));
   }
   void backfillBodyText() {
     long remaining = items.countMissingBodyText();
     if (remaining == 0) { log.info("burp_history_body_text_backfill_skip nothing_missing"); return; }
     log.info("burp_history_body_text_backfill_start remaining={}", remaining);
     int updated = 0;
-    Set<UUID> emptyBodies = new HashSet<>();
     while (true) {
-      Page<BurpHistoryItem> page = items.findMissingBodyText(PageRequest.of(0, 500 + emptyBodies.size()));
-      List<BurpHistoryItem> batch = page.getContent().stream().filter(item -> !emptyBodies.contains(item.getId())).toList();
+      Page<BurpHistoryItem> page = items.findMissingBodyText(PageRequest.of(0, 500));
+      List<UUID> batch = page.getContent().stream().map(BurpHistoryItem::getId).toList();
       if (batch.isEmpty()) break;
       updated += backfillBatch.save(batch, this::readBodyText);
-      batch.stream().filter(item -> item.getBodyText().isEmpty()).map(BurpHistoryItem::getId).forEach(emptyBodies::add);
       log.info("burp_history_body_text_backfill_progress updated={}", updated);
     }
-    if (!emptyBodies.isEmpty()) log.warn("burp_history_body_text_backfill_empty_body count={}", emptyBodies.size());
     log.info("burp_history_body_text_backfill_done updated={}", updated);
   }
   private String readBodyText(String ref) {
     if (ref == null) return "";
-    try { return BurpHistoryBodyStore.decodeText(Files.readAllBytes(bodyPath(ref))); }
+    try {
+      Path path = bodyPath(ref);
+      if (Files.size(path) > BurpHistoryBodyStore.MAX_STORED_BODY_BYTES) return "";
+      return BurpHistoryBodyStore.decodeText(Files.readAllBytes(path));
+    }
     catch (IOException missing) { return ""; }
   }
   @Transactional
@@ -285,9 +286,13 @@ class BurpHistoryService {
     if (parts.length != 2 || !allowed.containsKey(parts[0]) || !(parts[1].equalsIgnoreCase("asc") || parts[1].equalsIgnoreCase("desc")))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"정렬 조건이 올바르지 않습니다.");
     Sort order = Sort.by(Sort.Direction.fromString(parts[1]),allowed.get(parts[0]));
-    List<UUID> bodyMatchIds = bodyQ == null || bodyQ.isBlank() ? null : items.findIdsByBodyText(user.toString(),bodyQ.trim().replace("\"","")).stream().map(bytes -> {
-      java.nio.ByteBuffer b=java.nio.ByteBuffer.wrap(bytes); return new UUID(b.getLong(),b.getLong());
-    }).toList();
+    String bodyQuery = bodyQ == null ? "" : bodyQ.trim().replace("\"", "");
+    List<UUID> bodyMatchIds;
+    try {
+      bodyMatchIds = bodyQuery.isEmpty() ? null : items.findIdsByBodyText(user.toString(),bodyQuery).stream().map(bytes -> {
+        java.nio.ByteBuffer b=java.nio.ByteBuffer.wrap(bytes); return new UUID(b.getLong(),b.getLong());
+      }).toList();
+    } catch (DataAccessException error) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"본문 검색어가 올바르지 않습니다.",error); }
     Specification<BurpHistoryItem> spec = (root, query, cb) -> {
       List<Predicate> p = new ArrayList<>(); p.add(cb.equal(root.get("uploadedByUserId"),user));
       if(bodyMatchIds != null) { if(bodyMatchIds.isEmpty()) p.add(cb.disjunction()); else p.add(root.get("id").in(bodyMatchIds)); }
