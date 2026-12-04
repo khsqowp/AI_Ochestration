@@ -283,7 +283,7 @@ class BurpHistoryService {
     if (parts.length != 2 || !allowed.containsKey(parts[0]) || !(parts[1].equalsIgnoreCase("asc") || parts[1].equalsIgnoreCase("desc")))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"정렬 조건이 올바르지 않습니다.");
     Sort order = Sort.by(Sort.Direction.fromString(parts[1]),allowed.get(parts[0]));
-    List<UUID> bodyMatchIds = bodyQ == null || bodyQ.isBlank() ? null : items.findIdsByBodyText(user.toString(),bodyQ.trim()).stream().map(bytes -> {
+    List<UUID> bodyMatchIds = bodyQ == null || bodyQ.isBlank() ? null : items.findIdsByBodyText(user.toString(),bodyQ.trim().replace("\"","")).stream().map(bytes -> {
       java.nio.ByteBuffer b=java.nio.ByteBuffer.wrap(bytes); return new UUID(b.getLong(),b.getLong());
     }).toList();
     Specification<BurpHistoryItem> spec = (root, query, cb) -> {
