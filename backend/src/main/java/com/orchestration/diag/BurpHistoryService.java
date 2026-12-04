@@ -236,8 +236,10 @@ class BurpHistoryService {
     }
   }
   void cleanupExpiredUploads() {
-    Instant cutoff = Instant.now().minusSeconds(6 * 60 * 60);
+    Instant now = Instant.now();
+    Map<String, Instant> cutoffs = Map.of("UPLOADING", now.minusSeconds(30 * 60), "PARSING", now.minusSeconds(6 * 60 * 60));
     for (String status : List.of("UPLOADING", "PARSING")) {
+      Instant cutoff = cutoffs.get(status);
       for (BurpHistorySource candidate : sources.findByStatusAndUploadedAtBefore(status, cutoff)) {
         ReentrantLock sourceGuard = sourceLock(candidate.getId());
         if (!sourceGuard.tryLock()) continue;

@@ -1,3 +1,9 @@
+## 2026-12-04 (Codex, Burp History 중단 업로드 자동 정리 완료)
+- `BurpHistoryService.cleanupExpiredUploads()`에서 UPLOADING은 30분, PARSING은 6시간 cutoff를 쓴다. 잠금·상태 전이·업로드 청크 정리 로직은 그대로다.
+- `BurpHistoryUploadCleanup` 기본 cron은 `0 */10 * * * *` (Asia/Seoul)이다.
+- 테스트는 31분 경과 업로드 정리, 29분 업로드 보존, 31분 PARSING 보존을 검증한다. 기존 7시간 parsing 만료/락 테스트도 유지했다.
+- 지정 Maven 명령으로 `BurpHistoryUploadCleanupTest` 9건과 `BurpHistoryStorageGuardConcurrencyTest` 1건 통과, 실패/오류 0. `git diff --check` 통과. 시작 HEAD `2b56d99`, 시작 전 트리 clean. 커밋/푸시는 하지 않았다.
+
 # HANDOFF — 다음 세션 인수인계
 
 ## 2026-12-04 (Codex, Burp History 큰 본문 저장 제한 완료)

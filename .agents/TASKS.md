@@ -1,6 +1,7 @@
 # TASKS — 할 일
 
 ## 완료 (최근, 날짜순)
+- [x] Burp History 중단 UPLOADING을 30분 후 정리하고 cleanup cron을 10분 간격으로 변경; PARSING 6시간 유지 (2026-12-04; 지정 테스트 10건 통과, diff check 통과, 커밋/푸시 안 함)
 - [x] Burp History 본문 원본 저장을 10 MiB로 제한하고 초과 본문의 SHA-256 ref/크기/body_text는 유지 (2026-12-04; 지정 테스트 5개 파일 통과, 커밋/푸시 안 함)
 - [x] Burp History 뷰어에서 동일 응답 요청을 로컬/서버 표시 그룹으로 접고 펼침 (2026-12-04; API responseBodyRef 노출, 지정 테스트 12건·node --check·15개 컬럼 확인; 브라우저 확인은 사용자 수행)
 - [x] Burp History 기존 blob에서 body_text를 ApplicationReady 후 비동기 백필 (2026-12-03; 지정 테스트 7개 파일 통과, git diff --check 통과; 운영 서버 미확인)

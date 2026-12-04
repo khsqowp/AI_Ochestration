@@ -8,6 +8,6 @@ class BurpHistoryUploadCleanup {
   private final BurpHistoryService service;
   BurpHistoryUploadCleanup(BurpHistoryService service) { this.service = service; }
 
-  @Scheduled(cron = "${app.diag.burp-history.upload-cleanup-cron:0 0 * * * *}", zone = "Asia/Seoul")
+  @Scheduled(cron = "${app.diag.burp-history.upload-cleanup-cron:0 */10 * * * *}", zone = "Asia/Seoul")
   void sweepExpired() { service.cleanupExpiredUploads(); }
 }

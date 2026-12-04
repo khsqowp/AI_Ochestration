@@ -27,7 +27,7 @@ class BurpHistoryUploadCleanupTest {
   @Test void expiresOldUploadAndRemovesItsChunks() throws Exception {
     UUID user=UUID.randomUUID();
     BurpHistorySource source=sources.saveAndFlush(BurpHistorySource.uploading("old.xml",3,user));
-    ReflectionTestUtils.setField(source,"uploadedAt",Instant.now().minusSeconds(7*60*60));
+    ReflectionTestUtils.setField(source,"uploadedAt",Instant.now().minusSeconds(31*60));
     sources.saveAndFlush(source);
     Path dir=temp.resolve("burp-history-uploads").resolve(source.getId().toString());
     Files.createDirectories(dir); Files.write(dir.resolve("chunk-0"),new byte[]{1});
@@ -40,6 +40,30 @@ class BurpHistoryUploadCleanupTest {
     assertThat(updated.getStatus()).isEqualTo("FAILED");
     assertThat(updated.getErrorMessage()).isEqualTo("업로드 시간 초과로 취소됨");
     assertThat(Files.exists(dir)).isFalse();
+  }
+
+  @Test void preservesRecentUpload() {
+    UUID user=UUID.randomUUID();
+    BurpHistorySource source=sources.saveAndFlush(BurpHistorySource.uploading("recent.xml",3,user));
+    ReflectionTestUtils.setField(source,"uploadedAt",Instant.now().minusSeconds(29*60));
+    sources.saveAndFlush(source);
+    BurpHistoryService service=new BurpHistoryService(sources,mock(BurpHistoryStorageGuardRepository.class),mock(com.orchestration.auth.AppUserRepository.class),null,null,new BurpHistorySourceStatusWriter(sources),new FileProperties(temp.toString(),"",1));
+
+    service.cleanupExpiredUploads();
+
+    assertThat(sources.findById(source.getId()).orElseThrow().getStatus()).isEqualTo("UPLOADING");
+  }
+
+  @Test void preservesParsingJobYoungerThanSixHours() {
+    UUID user=UUID.randomUUID();
+    BurpHistorySource source=sources.saveAndFlush(new BurpHistorySource("parsing.xml","a".repeat(64),3,user));
+    ReflectionTestUtils.setField(source,"uploadedAt",Instant.now().minusSeconds(31*60));
+    sources.saveAndFlush(source);
+    BurpHistoryService service=new BurpHistoryService(sources,mock(BurpHistoryStorageGuardRepository.class),mock(com.orchestration.auth.AppUserRepository.class),items,null,new BurpHistorySourceStatusWriter(sources),new FileProperties(temp.toString(),"",1));
+
+    service.cleanupExpiredUploads();
+
+    assertThat(sources.findById(source.getId()).orElseThrow().getStatus()).isEqualTo("PARSING");
   }
 
   @Test void uploadingReservationCountsAgainstParseCapacity() {

@@ -1,3 +1,9 @@
+## 2026-12-04 (Codex, Burp History 중단 업로드 자동 정리)
+**완료: 끊긴 UPLOADING 자동 정리 cutoff를 30분, 실행 주기를 10분으로 단축했다** — 시작 시점 HEAD `2b56d99`.
+- 시작 전 작업 트리는 깨끗했다. `PARSING` 6시간 cutoff와 업로드 주변 로직은 유지했다.
+- 정리 테스트에 31분 경과 업로드 정리, 29분 업로드 보존, 31분 PARSING 보존을 추가/조정했다.
+- 지정 Maven 테스트 `BurpHistoryUploadCleanupTest,BurpHistoryStorageGuardConcurrencyTest` 통과(9+1건, 실패/오류 0), `git diff --check` 통과. 커밋/푸시하지 않았다.
+
 ## 2026-12-04 (Codex, Burp History 중복 표시 그룹화)
 **완료: 응답이 동일한 요청을 뷰어에서 표시용으로 그룹화했다** — 시작 시점 HEAD `a4283c6`.
 - 시작 전 작업 트리에 변경이 없었다. Parser/Writer dedupe, 저장 데이터, 내보내기, 서버 조회 API는 변경하지 않는다.
