@@ -89,6 +89,10 @@
   #historyTable td:nth-child(1), #historyTable td:nth-child(2), #historyTable td:nth-child(3), #historyTable td:nth-child(4) { z-index: 3; background-color: var(--row-highlight, #fafafc); }
   #historyTable tbody tr:not(.selected) td { background-color: var(--row-highlight, #fafafc); }
   #historyTable tbody tr.selected td { background: #eeeaff; }
+  tr.row-duplicate td { opacity: .72; }
+  tr.row-duplicate td:first-child { padding-left: 22px; color: #8a8594; }
+  .dup-toggle { margin-left: 6px; border: 1px solid #d8d4e0; border-radius: 6px; background: #f3f1f7; font-size: 11px; padding: 1px 6px; cursor: pointer; }
+  .dup-toggle:hover { background: #ece8f3; }
   @media (hover: hover) and (pointer: fine) {
     #historyTable tbody tr:hover td { background: #f4f1ff; }
     #historyTable tbody tr.selected:hover td { background: #e5defa; }
@@ -148,7 +152,7 @@ html.embedded #drop .offline-download { white-space: nowrap; }
 <dialog id="fileDialog" aria-labelledby="fileDialogTitle"><h2 id="fileDialogTitle">불러온 파일 관리</h2><div class="dialog-actions"><button id="selectAllFiles" type="button">전체 선택</button><button id="deselectAllFiles" type="button">전체 해제</button></div><div id="fileGroups"></div><div id="serverSources" hidden></div><div class="dialog-actions"><button id="deleteFiles" type="button">선택 삭제</button><button id="closeFileDialog" type="button">닫기</button></div></dialog>
 <dialog id="pathsDialog" aria-labelledby="pathsDialogTitle"><h2 id="pathsDialogTitle">중복 제거 URL 경로 목록</h2><p>쿼리스트링·프래그먼트·맨 앞 슬래시를 제거하고 정렬한다. 루트 경로는 목록에서 제외한다. 필터와 관계없이 전체 히스토리를 사용한다.</p><div class="controls"><button id="copy" disabled>클립보드 복사</button><button id="download" disabled>txt로 다운로드</button></div><pre class="bc-pane-body" id="paths"></pre><div class="dialog-actions"><button id="closePathsDialog" type="button">닫기</button></div></dialog>
 <dialog id="bambdaDialog" aria-labelledby="bambdaTitle"><h2 id="bambdaTitle">Bambda 필터</h2><p>JavaScript 표현식이 true를 반환하는 항목만 표시한다. 변수: host, method, url, path, status(응답 없으면 '응답 없음'), length, mime, extension, protocol, ip, comment, time, requestText(), responseText(). 본문 함수는 호출할 때 디코딩하며 결과를 항목별로 캐시한다.</p><textarea id="bambdaCode" rows="8" placeholder="method === 'POST' &amp;&amp; status.startsWith('5')&#10;responseText().includes('error')"></textarea><div class="dialog-actions"><button id="bambdaApply" type="button">적용</button><button id="bambdaReset" type="button">초기화</button><button id="bambdaClose" type="button">닫기</button></div></dialog>
-<dialog id="filterDialog" aria-labelledby="filterTitle"><h2 id="filterTitle">필터 설정</h2><label><input type="checkbox" id="filtersEnabled" checked> 필터 사용</label><h3>Request type</h3><div class="filter-options"><label><input type="checkbox" id="onlyResponses">응답이 있는 요청만</label><label><input type="checkbox" id="onlyParams">파라미터가 있는 요청만</label></div><h3>MIME type</h3><div class="filter-options" id="mimeFilters"></div><h3>Status code</h3><div class="filter-options" id="statusCategories"><label><input type="checkbox" value="2" checked>2xx</label><label><input type="checkbox" value="3" checked>3xx</label><label><input type="checkbox" value="4" checked>4xx</label><label><input type="checkbox" value="5" checked>5xx</label><label><input type="checkbox" value="none" checked>응답없음</label></div><h3>Search term</h3><div class="filter-options"><label>키워드 검색 <input id="search" type="search" placeholder="요청+응답 본문(헤더+바디) 전체에서 검색"></label><label><input type="checkbox" id="searchRegex">정규식</label><label><input type="checkbox" id="searchCase">대소문자 구분</label><label><input type="checkbox" id="searchNegative">Negative search <small>(로컬 모드 전용)</small></label></div><h3>File extension</h3><label>확장자 숨기기 <input id="hiddenExtensions" type="text" placeholder="css,js,gif,jpg,png,svg,woff,woff2"></label><h3>Annotation</h3><div class="filter-options"><label><input type="checkbox" id="hasNote">메모 있는 것만</label><label><input type="checkbox" id="hasHighlight">하이라이트 있는 것만</label></div><p class="warn">Edited/Listener port/응답 시간 컬럼은 Burp가 내보내는 XML에 해당 정보가 없어 표시할 수 없습니다.</p><div class="dialog-actions"><button id="closeFilterDialog" type="button">닫기</button></div></dialog><ul id="contextMenu" hidden role="menu"></ul>
+<dialog id="filterDialog" aria-labelledby="filterTitle"><h2 id="filterTitle">필터 설정</h2><label><input type="checkbox" id="filtersEnabled" checked> 필터 사용</label><h3>Request type</h3><div class="filter-options"><label><input type="checkbox" id="onlyResponses">응답이 있는 요청만</label><label><input type="checkbox" id="onlyParams">파라미터가 있는 요청만</label></div><h3>MIME type</h3><div class="filter-options" id="mimeFilters"></div><h3>Status code</h3><div class="filter-options" id="statusCategories"><label><input type="checkbox" value="2" checked>2xx</label><label><input type="checkbox" value="3" checked>3xx</label><label><input type="checkbox" value="4" checked>4xx</label><label><input type="checkbox" value="5" checked>5xx</label><label><input type="checkbox" value="none" checked>응답없음</label></div><h3>Search term</h3><div class="filter-options"><label>키워드 검색 <input id="search" type="search" placeholder="요청+응답 본문(헤더+바디) 전체에서 검색"></label><label><input type="checkbox" id="searchRegex">정규식</label><label><input type="checkbox" id="searchCase">대소문자 구분</label><label><input type="checkbox" id="searchNegative">Negative search <small>(로컬 모드 전용)</small></label></div><h3>File extension</h3><label>확장자 숨기기 <input id="hiddenExtensions" type="text" placeholder="css,js,gif,jpg,png,svg,woff,woff2"></label><h3>Annotation</h3><div class="filter-options"><label><input type="checkbox" id="hasNote">메모 있는 것만</label><label><input type="checkbox" id="hasHighlight">하이라이트 있는 것만</label></div><h3>Duplicates</h3><div class="filter-options"><label><input type="checkbox" id="groupDuplicates"> 동일 응답 묶기</label></div><p class="warn">호스트·메서드·URL·상태 코드·응답 내용이 모두 같은 요청을 하나로 접어 보여준다(데이터는 지워지지 않으며 펼치면 전부 보인다). 현재 불러온/조회된 목록 안에서만 묶이며, 서버 모드는 현재 페이지 결과 안에서만 적용된다.</p><p class="warn">Edited/Listener port/응답 시간 컬럼은 Burp가 내보내는 XML에 해당 정보가 없어 표시할 수 없습니다.</p><div class="dialog-actions"><button id="closeFilterDialog" type="button">닫기</button></div></dialog><ul id="contextMenu" hidden role="menu"></ul>
 <div class="history-workspace"><section class="panel"><h2>HTTP History</h2><p id="summary">XML 파일을 불러오세요.</p><button id="filterSettingsBtn" type="button">필터 설정</button><div id="localControls" class="controls"><button id="bambdaBtn" type="button">Bambda 필터</button><label>상태 <select id="filter"><option value="">전체</option></select></label></div><div id="serverControls" class="controls" hidden><label>검색 (Host·URL·Path·메모) <input id="serverQ" type="search" placeholder="Host·URL·Path·메모 부분일치 또는 정규식, 본문 검색 안 함"></label><label>본문 검색 <input id="serverBodyQ" type="search" placeholder="요청·응답 본문 키워드(자연어 검색, 정규식 아님)"></label><label class="sync"><input type="checkbox" id="serverRegex">정규식</label><label>Host <input id="serverHost" type="search"></label><label>Method <input id="serverMethod" type="search"></label><label>Status <input id="serverStatus" type="search"></label><label>MIME <input id="serverMime" type="search"></label><label>Extension <input id="serverExtension" type="search"></label><label>Protocol <input id="serverProtocol" type="search"></label><label>페이지 크기 <select id="serverSize"><option>50</option><option selected>200</option><option>500</option></select></label><p class="warn">서버 본문 검색은 요청·응답 본문의 자연어 키워드 검색만 지원하며, 정규식·Bambda 스크립트 본문 검색은 로컬 모드에서만 가능하다. 메타데이터 검색과는 별도 조건으로 함께 적용할 수 있다.</p></div><p class="warn" id="searchError" role="alert"></p><div class="table-wrap"><table id="historyTable"><colgroup id="historyColumns"></colgroup><thead><tr><th scope="col" class="unsortable">#</th><th scope="col">Host</th><th scope="col">Method</th><th scope="col">URL</th><th scope="col">Params</th><th scope="col">Status code</th><th scope="col">Length</th><th scope="col">MIME type</th><th scope="col">Extension</th><th scope="col">Title</th><th scope="col">Notes</th><th scope="col">TLS</th><th scope="col">IP</th><th scope="col">Cookies</th><th scope="col">Time</th></tr></thead><tbody id="rows"></tbody></table></div><div class="controls"><button id="prev" disabled>이전</button><span id="page" role="status"></span><button id="next" disabled>다음</button></div></section>
 <div id="hresize2" role="separator" aria-orientation="horizontal" aria-label="목록·상세 영역 크기 조절" tabindex="0"></div>
 <section class="panel" id="detail" hidden><h2 id="selection"></h2><div class="result-grid"><div class="bc-pane"><div class="bc-pane-head"><label>Request <select id="requestMode"><option>Pretty</option><option>Raw</option><option>Headers</option><option>Hex</option></select></label></div><pre class="bc-pane-body" id="request"></pre></div><div class="bc-pane"><div class="bc-pane-head"><label>Response <select id="responseMode"><option>Pretty</option><option>Raw</option><option>Headers</option><option>Hex</option><option>Render</option></select></label></div><pre class="bc-pane-body" id="response"></pre><iframe id="responseFrame" sandbox="" hidden title="HTML 응답 미리보기"></iframe></div></div></section></div>
@@ -312,6 +316,8 @@ function getItemSearchText(item) {
 }
 function getItemTitle(item) { if (item._title === undefined) { const text=decodeMessage(itemElement(item),'response').text; item._title=(text.match(/<title[^>]*>([^<]*)<\/title>/i)||[])[1]||''; } return item._title; }
 function getItemCookies(item) { if (item._cookieNames === undefined) { const text=decodeMessage(itemElement(item),'response').text, separator=/\r\n\r\n|\n\n|\r\r/.exec(text), headers=separator?text.slice(0,separator.index):text; item._cookieNames=[...headers.matchAll(/^Set-Cookie:\s*([^=;\s]+)/gim)].map(match=>match[1]).join(', '); } return item._cookieNames; }
+function simpleHash(text) { let h = 0; for (let i = 0; i < text.length; i++) h = (Math.imul(31, h) + text.charCodeAt(i)) | 0; return h; }
+function getItemResponseHash(item) { if (item._responseHash === undefined) item._responseHash = item.status === '응답 없음' ? null : simpleHash(decodeMessage(itemElement(item), 'response').text); return item._responseHash; }
 function buildMatcher(query, useRegex, caseSensitive) {
   if (!query) return { test:() => true, error:'' };
   if (!useRegex) { const needle = caseSensitive ? query : query.toLowerCase(); return { test:haystack => (caseSensitive ? haystack : haystack.toLowerCase()).includes(needle), error:'' }; }
@@ -400,6 +406,9 @@ function selectItem(item) {
 }
 const sortableColumns = ['','host','method','url','params','status','length','mime','extension','title','notes','tls','ip','cookies','time'];
 let sortColumn = '', sortDirection = 1;
+let expandedGroups = new WeakSet();
+const duplicateKeyOf = item => `${item.host}\u0001${item.method}\u0001${item.url}\u0001${item.status}`;
+function groupByDuplicate(list, hashOf, keyOf) { if (!$('groupDuplicates').checked) return list.map(item => ({ item, duplicates: [] })); const groups = new Map(); for (const item of list) { const hash = hashOf(item); if (hash === null || hash === undefined) { groups.set(Symbol(), { item, duplicates: [] }); continue; } const key = `${keyOf(item)}\u0001${hash}`; const existing = groups.get(key); if (existing) existing.duplicates.push(item); else groups.set(key, { item, duplicates: [] }); } return [...groups.values()]; }
 function compareItems(a, b) {
   const av = sortColumn === 'params' ? a.params ? '✓' : '' : sortColumn === 'tls' ? (a.protocol.toLowerCase() === 'https' ? '✓' : '') : sortColumn === 'ip' ? a.ip : sortColumn === 'notes' ? a.comment : sortColumn === 'title' ? getItemTitle(a) : sortColumn === 'cookies' ? getItemCookies(a) : a[sortColumn];
   const bv = sortColumn === 'params' ? b.params ? '✓' : '' : sortColumn === 'tls' ? (b.protocol.toLowerCase() === 'https' ? '✓' : '') : sortColumn === 'ip' ? b.ip : sortColumn === 'notes' ? b.comment : sortColumn === 'title' ? getItemTitle(b) : sortColumn === 'cookies' ? getItemCookies(b) : b[sortColumn];
@@ -415,29 +424,36 @@ function renderRows() {
     th.setAttribute('aria-sort', sortColumn && sortableColumns[index] === sortColumn ? (sortDirection === 1 ? 'ascending' : 'descending') : 'none');
   });
   const sorted = sortColumn ? [...filtered].sort(compareItems) : filtered;
+  const groups = groupByDuplicate(sorted, getItemResponseHash, duplicateKeyOf);
   const fragment = document.createDocumentFragment();
-  for (const [index, item] of sorted.slice(page*PAGE_SIZE, (page+1)*PAGE_SIZE).entries()) {
+  groups.slice(page*PAGE_SIZE, (page+1)*PAGE_SIZE).forEach((group, groupIndex) => {
+    const displayNumber = page*PAGE_SIZE + groupIndex + 1, expanded = expandedGroups.has(group.item);
+    fragment.append(buildRow(group.item, displayNumber, group.duplicates.length, expanded));
+    if (expanded) for (const duplicate of group.duplicates) fragment.append(buildRow(duplicate, null, 0, false));
+  });
+  $('rows').replaceChildren(fragment);
+  const pages = Math.ceil(groups.length/PAGE_SIZE);
+  $('page').textContent = `검색 결과 ${groups.length}개${groups.length!==filtered.length?` (묶기 전 ${filtered.length}개)`:''} · ${pages ? page+1 : 0}/${pages} 페이지`;
+  $('prev').disabled = page === 0; $('next').disabled = page+1 >= pages;
+}
+function buildRow(item, displayNumber, duplicateCount, expanded) {
     const row = document.createElement('tr'); row._item=item;
-    if (selected?.item === item) row.className = 'selected';
+    if (displayNumber === null) row.classList.add('row-duplicate');
+    if (selected?.item === item) row.classList.add('selected');
     const color=HIGHLIGHT_COLORS[item.highlight]; if(color) row.style.setProperty('--row-highlight',color);
-    const displayNumber = page*PAGE_SIZE + index + 1;
     // Body parameters are intentionally excluded; checking them requires decoding every request body.
-    const values = [displayNumber,item.host,item.method,item.url,item.params ? '✓' : '',item.status,item.length,item.mime,item.extension,getItemTitle(item),item.comment||'',item.protocol.toLowerCase() === 'https' ? '✓' : '',item.ip,getItemCookies(item),item.time];
+    const values = [displayNumber===null?'↳':displayNumber,item.host,item.method,item.url,item.params ? '✓' : '',item.status,item.length,item.mime,item.extension,getItemTitle(item),item.comment||'',item.protocol.toLowerCase() === 'https' ? '✓' : '',item.ip,getItemCookies(item),item.time];
     for (const [index, text] of values.entries()) {
       const cell = document.createElement('td');
       cell.title = String(text);
       if (index === 0) {
-        const button = document.createElement('button'); button.className = 'row-open'; button.textContent = String(text);
-        button.setAttribute('aria-label', `요청 ${displayNumber} 상세 보기`); cell.append(button);
+        if(displayNumber===null) cell.textContent=String(text); else { const button = document.createElement('button'); button.className = 'row-open'; button.textContent = String(text);
+        button.setAttribute('aria-label', `요청 ${displayNumber} 상세 보기`); cell.append(button); }
+        if(displayNumber!==null&&duplicateCount>0){const toggle=document.createElement('button');toggle.type='button';toggle.className='dup-toggle';toggle.textContent=`${expanded?'▾':'▸'} ${duplicateCount+1}건`;toggle.title='동일 응답 요청 펼치기/접기';toggle.addEventListener('click',event=>{event.stopPropagation();expanded?expandedGroups.delete(item):expandedGroups.add(item);renderRows();});cell.append(toggle);}
       } else cell.textContent = String(text);
       row.append(cell);
     }
-    row.addEventListener('click', () => selectItem(item)); row.addEventListener('contextmenu',event=>showContextMenu(event,item)); fragment.append(row);
-  }
-  $('rows').replaceChildren(fragment);
-  const pages = Math.ceil(filtered.length/PAGE_SIZE);
-  $('page').textContent = `검색 결과 ${filtered.length}개 · ${pages ? page+1 : 0}/${pages} 페이지`;
-  $('prev').disabled = page === 0; $('next').disabled = page+1 >= pages;
+    row.addEventListener('click', () => selectItem(item)); row.addEventListener('contextmenu',event=>showContextMenu(event,item)); return row;
 }
 let activeBambda = null;
 function runBambda(item) {
@@ -575,14 +591,17 @@ async function loadServerItems({force=false,submit=false}={}) {
 }
 function renderServerRows() {
  const serverColumns=['','host','method','url','hasParams','statusCode','responseLength','mimeType','extension',null,'comment','protocol','ip',null,'capturedAt']; document.querySelectorAll('thead th').forEach((th,index)=>th.setAttribute('aria-sort',serverSort===serverColumns[index]?(serverDirection==='asc'?'ascending':'descending'):'none'));
+ const groups=groupByDuplicate(serverItems,item=>item.status==='응답 없음'?null:item.responseBodyRef,duplicateKeyOf);
  const fragment=document.createDocumentFragment();
- for(const item of serverItems){const row=document.createElement('tr');row._item=item; if(selected?.item?._serverId===item._serverId)row.className='selected';
- const values=[item._number,item.host,item.method,item.url,item.params?'✓':'',item.status,item.length,item.mime,item.extension,'—',item.comment||'',''+(item.protocol.toLowerCase()==='https'?'✓':''),item.ip||'','—',item.time];
+ for(const group of groups){fragment.append(buildServerRow(group.item,group.duplicates.length,expandedGroups.has(group.item)));if(expandedGroups.has(group.item))for(const duplicate of group.duplicates)fragment.append(buildServerRow(duplicate,0,false,true));}
+ if(!groups.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=15;cell.className='empty';cell.textContent=$('searchError').textContent?'검색 요청을 완료하지 못했습니다.':'조건에 맞는 기록이 없습니다.';row.append(cell);fragment.append(row);}
+ $('rows').replaceChildren(fragment); $('page').textContent=`검색 결과 ${serverTotal}건${groups.length!==serverItems.length?` (이 페이지에서 ${serverItems.length}건 → ${groups.length}건으로 묶음)`:''} · ${serverPages?serverPage+1:0}/${serverPages} 페이지`; $('prev').disabled=serverPage===0; $('next').disabled=serverPage+1>=serverPages;
+}
+function buildServerRow(item,duplicateCount,expanded,isDuplicate=false){const row=document.createElement('tr');row._item=item;if(isDuplicate)row.classList.add('row-duplicate');if(selected?.item?._serverId===item._serverId)row.classList.add('selected');
+ const values=[isDuplicate?'↳':item._number,item.host,item.method,item.url,item.params?'✓':'',item.status,item.length,item.mime,item.extension,'—',item.comment||'',''+(item.protocol.toLowerCase()==='https'?'✓':''),item.ip||'','—',item.time];
  if(HIGHLIGHT_COLORS[item.highlightColor])row.style.setProperty('--row-highlight',HIGHLIGHT_COLORS[item.highlightColor]);
- values.forEach((value,index)=>{const cell=document.createElement('td');cell.title=String(value??''); if(index===0){const button=document.createElement('button');button.className='row-open';button.textContent=String(value);button.setAttribute('aria-label',`요청 ${value} 상세 보기`);cell.append(button);}else cell.textContent=String(value??'');row.append(cell);});
- row.addEventListener('click',()=>selectServerItem(item));row.addEventListener('contextmenu',event=>showContextMenu(event,item)); fragment.append(row); }
- if(!serverItems.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=15;cell.className='empty';cell.textContent=$('searchError').textContent?'검색 요청을 완료하지 못했습니다.':'조건에 맞는 기록이 없습니다.';row.append(cell);fragment.append(row);}
- $('rows').replaceChildren(fragment); $('page').textContent=`검색 결과 ${serverTotal}개 · ${serverPages?serverPage+1:0}/${serverPages} 페이지`; $('prev').disabled=serverPage===0; $('next').disabled=serverPage+1>=serverPages;
+ values.forEach((value,index)=>{const cell=document.createElement('td');cell.title=String(value??'');if(index===0){if(isDuplicate)cell.textContent=String(value);else{const button=document.createElement('button');button.className='row-open';button.textContent=String(value);button.setAttribute('aria-label',`요청 ${value} 상세 보기`);cell.append(button);}if(!isDuplicate&&duplicateCount>0){const toggle=document.createElement('button');toggle.type='button';toggle.className='dup-toggle';toggle.textContent=`${expanded?'▾':'▸'} ${duplicateCount+1}건`;toggle.title='동일 응답 요청 펼치기/접기';toggle.addEventListener('click',event=>{event.stopPropagation();expanded?expandedGroups.delete(item):expandedGroups.add(item);renderServerRows();});cell.append(toggle);}}else cell.textContent=String(value??'');row.append(cell);});
+ row.addEventListener('click',()=>selectServerItem(item));row.addEventListener('contextmenu',event=>showContextMenu(event,item));return row;
 }
 async function selectServerItem(item) {
  const cachedMessages=serverMessageCache.get(item._serverId);
@@ -662,6 +681,7 @@ for(const id of ['serverHost','serverMethod','serverStatus','serverMime','server
 $('serverRegex').addEventListener('change',()=>{serverPage=0;loadServerItems();});
 $('serverSize').addEventListener('change',()=>{serverSize=Number($('serverSize').value);serverPage=0;loadServerItems();});
 $('filterSettingsBtn').addEventListener('click',()=>$('filterDialog').showModal());$('closeFilterDialog').addEventListener('click',()=>$('filterDialog').close());
+ $('groupDuplicates').addEventListener('change',()=>{expandedGroups=new WeakSet();if(serverMode)renderServerRows();else renderRows();});
 for(const id of ['filtersEnabled','onlyResponses','onlyParams','hasNote','hasHighlight','searchNegative'])$(id).addEventListener('change',()=>{if(serverMode){serverPage=0;loadServerItems();}else applyFilters();});
 $('saveItems').title='서버 모드는 현재 페이지 항목만 저장';$('saveItems').addEventListener('click',()=>saveItems(serverMode?serverItems:filtered));
 $('exportCsv').addEventListener('click',()=>{const visible=serverMode?serverItems:(sortColumn?[...filtered].sort(compareItems):filtered).slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);const rows=[['#','Host','Method','URL','Params','Status code','Length','MIME type','Extension','Title','Notes','TLS','IP','Cookies','Time'],...visible.map((item,index)=>[serverMode?item._number:index+1,item.host,item.method,item.url,item.params?'✓':'',item.status,item.length,item.mime,item.extension,serverMode?'—':getItemTitle(item),item.comment||'',item.protocol.toLowerCase()==='https'?'✓':'',item.ip||'',serverMode?'—':getItemCookies(item),item.time])];const csv=rows.map(row=>row.map(value=>`"${String(value??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');downloadBlob('\ufeff'+csv,'text/csv;charset=utf-8','burp-history.csv');});

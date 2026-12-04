@@ -1,3 +1,10 @@
+## 2026-12-04 (Codex, Burp History 중복 표시 그룹화)
+**완료: 응답이 동일한 요청을 뷰어에서 표시용으로 그룹화했다** — 시작 시점 HEAD `a4283c6`.
+- 시작 전 작업 트리에 변경이 없었다. Parser/Writer dedupe, 저장 데이터, 내보내기, 서버 조회 API는 변경하지 않는다.
+- `ItemResponse`에 `responseBodyRef`를 노출했다. 로컬은 지연 32비트 응답 텍스트 해시, 서버는 저장된 body ref를 사용하며 응답 없는 요청은 각각 단독 행으로 유지한다. 그룹은 현재 로컬 목록/서버 페이지 안에서만 표시되며 펼치기 시 각 원본 항목을 개별 선택할 수 있다.
+- 검증: 지정 Maven 테스트 12건 통과(Controller 9, Search 3), 추출 스크립트 `node --check`, `git diff --check`, 헤더 15개/순서 유지 확인. 브라우저 UI는 사용자가 직접 확인 예정.
+- Parser/Writer, 저장 행, 내보내기, 조회 쿼리 및 시작 전 inbox 변경 상태에 손대지 않았다. 커밋/푸시하지 않았다.
+
 # STATUS — 현재 상태
 
 ## 2026-12-03 (Codex, Burp History body_text 백필)

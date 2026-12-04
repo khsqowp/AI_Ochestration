@@ -1,5 +1,12 @@
 # HANDOFF — 다음 세션 인수인계
 
+## 2026-12-04 (Codex, Burp History 동일 응답 표시 그룹화 완료)
+- 서버 `ItemResponse`가 기존 content-addressed `responseBodyRef`를 반환한다. 뷰어의 `동일 응답 묶기` 토글은 host/method/url/status/응답 body ref(서버), 또는 로컬 응답 텍스트 32비트 롤링 해시로 표시상 묶는다. 로컬 응답 해시는 지연 계산해 item에 캐시한다.
+- 응답 없는 항목 및 서버 body ref가 없는 항목은 묶지 않는다. 서버는 현재 페이지 안에서만 그룹화하고, 로컬은 필터된 목록에서 그룹 단위 페이지네이션한다. 펼친 각 항목은 기존 선택/상세/우클릭 동작을 유지한다. 원본 데이터 배열과 CSV/XML 내보내기는 변경하지 않았다.
+- 지정 Maven 테스트 12건 통과(Controller 9, Search 3), 스크립트 추출 `node --check`, `git diff --check`, 기존 15개 컬럼 헤더/순서 확인. 브라우저 상호작용은 사용자가 확인할 예정.
+- Parser/Writer dedupe는 수정하지 않았다. 커밋/푸시하지 않았다.
+
+
 ## 2026-12-03 (Codex, Burp History body_text 백필 완료)
 - 기존 `burp_history_bodies/<hash 앞 2자리>/<hash>` 파일을 읽어 비어 있는 `body_text`를 채우는 시작 후 비동기 작업을 추가했다. `burpHistoryExecutor`를 재사용하며 500건마다 별도 `REQUIRES_NEW` 컴포넌트에서 저장한다.
 - `BurpHistoryBodyStore.decodeText()`는 엄격한 UTF-8 전체 디코딩, 100,000자 제한, 잘못된 UTF-8 전체 폐기 규칙을 적용한다. 파일이 없거나 디코딩 결과가 빈 행은 현재 기동 내에서 반복 처리하지 않고 경고 로그에 집계한다.

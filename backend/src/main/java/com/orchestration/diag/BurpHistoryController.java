@@ -181,7 +181,7 @@ class BurpHistoryController {
     static SourceResponse from(BurpHistorySource s){return new SourceResponse(s.getId(),s.getOriginalFilename(),s.getStatus(),s.getItemCount(),s.getErrorMessage(),s.getSizeBytes(),s.getUploadedAt(),s.getCompletedAt());}
   }
   record ItemResponse(UUID id,UUID sourceId,String host,String method,String url,String path,boolean hasParams,String statusCode,
-      Long responseLength,String mimeType,String extension,String protocol,String ip,String comment,String highlightColor,String capturedAt,Long requestSize,Long responseSize) {
-    static ItemResponse from(BurpHistoryItem i){return new ItemResponse(i.getId(),i.getSourceId(),i.getHost(),i.getMethod(),i.getUrl(),i.getPath(),i.isHasParams(),i.getStatusCode(),i.getResponseLength(),i.getMimeType(),i.getExtension(),i.getProtocol(),i.getIp(),i.getComment(),i.getHighlightColor(),i.getCapturedAt(),i.getRequestSize(),i.getResponseSize());}
+      Long responseLength,String mimeType,String extension,String protocol,String ip,String comment,String highlightColor,String capturedAt,Long requestSize,Long responseSize,String responseBodyRef) {
+    static ItemResponse from(BurpHistoryItem i){return new ItemResponse(i.getId(),i.getSourceId(),i.getHost(),i.getMethod(),i.getUrl(),i.getPath(),i.isHasParams(),i.getStatusCode(),i.getResponseLength(),i.getMimeType(),i.getExtension(),i.getProtocol(),i.getIp(),i.getComment(),i.getHighlightColor(),i.getCapturedAt(),i.getRequestSize(),i.getResponseSize(),i.getResponseBodyRef());}
   }
 }
