@@ -21,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 class BurpHistoryController {
   private static final String COOKIE = "orchestration_session";
   private static final int MAX_CHUNK_BYTES = 16 * 1024 * 1024;
-  private static final int MAX_CHUNK_COUNT = 32;
+  private static final int MAX_CHUNK_COUNT = 400;
   private final BurpHistoryService service;
   private final AuthService auth;
   private final UUID ownerId;
@@ -34,7 +34,7 @@ class BurpHistoryController {
       @CookieValue(value=COOKIE,required=false) String token) throws IOException {
     UUID user=authorized(principal,token);
     if (request.totalSize() <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"파일 크기는 0보다 커야 합니다.");
-    if (request.totalSize() > BurpHistoryService.MAX_UPLOAD_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Burp History 파일은 512 MiB 이하만 업로드할 수 있습니다.");
+    if (request.totalSize() > BurpHistoryService.MAX_UPLOAD_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Burp History 파일은 5 GiB 이하만 업로드할 수 있습니다.");
     BurpHistorySource source=service.createUploading(request.filename(),request.totalSize(),user);
     Files.createDirectories(service.uploadDirectory(source.getId()));
     return new UploadResponse(source.getId(),source.getStatus());
@@ -103,7 +103,7 @@ class BurpHistoryController {
       @CookieValue(value=COOKIE,required=false) String token) throws IOException {
     UUID user=authorized(principal,token);
     if(file.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"파일이 비어 있습니다.");
-    if(file.getSize()>BurpHistoryService.MAX_UPLOAD_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Burp History 파일은 512 MiB 이하만 업로드할 수 있습니다.");
+    if(file.getSize()>BurpHistoryService.MAX_UPLOAD_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Burp History 파일은 5 GiB 이하만 업로드할 수 있습니다.");
     Path temp=Files.createTempFile("burp-history-", ".xml");
     BurpHistorySource source=null;
     try {

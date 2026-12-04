@@ -28,8 +28,8 @@ import org.springframework.http.HttpStatus;
 @Service
 class BurpHistoryService {
   private static final Set<String> HIGHLIGHT_COLORS = Set.of("red","orange","yellow","green","cyan","blue","pink","purple","gray");
-  static final long MAX_UPLOAD_BYTES = 512L * 1024 * 1024;
-  static final long MAX_STORAGE_BYTES = 2L * 1024 * 1024 * 1024;
+  static final long MAX_UPLOAD_BYTES = 5L * 1024 * 1024 * 1024;
+  static final long MAX_STORAGE_BYTES = 100L * 1024 * 1024 * 1024;
   private static final int MAX_ACTIVE_CHUNK_UPLOADS_PER_USER = 1;
   private static final int MAX_ACTIVE_PARSE_JOBS_PER_USER = 2;
   private static final Logger log = LoggerFactory.getLogger(BurpHistoryService.class);
@@ -115,7 +115,7 @@ class BurpHistoryService {
     try { storedBodies = directoryBytes(bodyRoot()); }
     catch (IOException error) { throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE, "Burp History 저장소 사용량을 확인할 수 없습니다.", error); }
     if (storedBodies + reservedInFlight + incomingSize > MAX_STORAGE_BYTES) {
-      throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE, "Burp History 저장소의 사용 가능 한도 2 GiB를 초과합니다. 오래된 기록을 삭제한 뒤 저장소 정리가 끝나면 다시 시도하세요.");
+      throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE, "Burp History 저장소의 사용 가능 한도 100 GiB를 초과합니다. 오래된 기록을 삭제한 뒤 저장소 정리가 끝나면 다시 시도하세요.");
     }
   }
   private Path bodyRoot() { return Path.of(files.originalsPath()).toAbsolutePath().normalize().resolve("burp-history-bodies"); }
@@ -172,7 +172,7 @@ class BurpHistoryService {
   }
   private static void requireUploadSize(long size) {
     if (size <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "파일 크기는 0보다 커야 합니다.");
-    if (size > MAX_UPLOAD_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Burp History 파일은 512 MiB 이하만 업로드할 수 있습니다.");
+    if (size > MAX_UPLOAD_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Burp History 파일은 5 GiB 이하만 업로드할 수 있습니다.");
   }
   @Transactional
   BurpHistorySource beginParsing(UUID id, UUID user, String hash) {
