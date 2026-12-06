@@ -56,6 +56,8 @@ export function NotebookPage() {
   const savingRef = useRef(0)
   const loadVersionRef = useRef(0)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const previewRef = useRef<HTMLDivElement>(null)
+  const scrollSyncSourceRef = useRef<'textarea' | 'preview' | null>(null)
   const readOnly = isAdmin && otherMode && !!ownerId
   const selectedOwner = owners.find(owner => owner.id === ownerId)
 
@@ -189,6 +191,21 @@ export function NotebookPage() {
       textareaRef.current?.focus()
     } catch { setError('이미지를 업로드하지 못했습니다.') }
   }
+  // 왼쪽(마크다운)과 오른쪽(미리보기) 스크롤 비율을 맞춰서, 내용이 길어져도 각 패널을
+  // 따로 스크롤해서 맞춰볼 필요가 없게 한다. 프로그램적으로 맞춘 스크롤이 반대쪽
+  // 핸들러를 다시 건드리지 않도록 scrollSyncSourceRef로 한쪽만 반응하게 막는다.
+  const syncScroll = (source: 'textarea' | 'preview') => (event: { currentTarget: HTMLElement }) => {
+    if (scrollSyncSourceRef.current && scrollSyncSourceRef.current !== source) return
+    const from = event.currentTarget
+    const to = source === 'textarea' ? previewRef.current : textareaRef.current
+    if (!to) return
+    const fromMax = from.scrollHeight - from.clientHeight
+    const ratio = fromMax > 0 ? from.scrollTop / fromMax : 0
+    const toMax = to.scrollHeight - to.clientHeight
+    scrollSyncSourceRef.current = source
+    to.scrollTop = ratio * toMax
+    requestAnimationFrame(() => { scrollSyncSourceRef.current = null })
+  }
 
   return <div className="page notebook-page">
     <header className="notebook-header"><div><p className="eyebrow">DIAGNOSIS NOTEBOOK</p><h1>진단 기록판</h1><p className="muted">마크다운으로 진단 결과를 기록하고 스크린샷을 붙여넣으세요.</p></div>
@@ -205,7 +222,7 @@ export function NotebookPage() {
       </aside>
       <main className="notebook-main">{active ? <><div className="notebook-editor-head"><input className="notebook-title" aria-label="기록 제목" value={active.title} maxLength={200} readOnly={readOnly} onChange={event => edit({ title: event.target.value })}/><span className="notebook-save">{readOnly ? '읽기 전용' : saveState === 'saving' ? '저장 중…' : saveState === 'saved' ? '방금 저장됨' : saveState === 'error' ? '저장 안 됨 - 재시도 필요' : saveState === 'pending' ? '저장 대기 중…' : ''}</span></div>
         <div className="notebook-status" role="group" aria-label="진단 상태">{(Object.keys(statusLabels) as Status[]).map(status => <button key={status} type="button" className={`${status.toLowerCase()} ${active.status === status ? 'selected' : ''}`} disabled={readOnly} aria-pressed={active.status === status} onClick={() => edit({ status })}>{statusLabels[status]}</button>)}</div>
-        <div className="notebook-split"><section><h2>마크다운 편집</h2><textarea ref={textareaRef} value={active.content} readOnly={readOnly} onChange={event => edit({ content: event.target.value })} onPaste={event => void pasteImage(event)} placeholder="진단 내용을 작성하세요. 스크린샷은 이곳에 붙여넣으세요." spellCheck={false}/></section><section><h2>실시간 미리보기</h2><div className="notebook-preview"><ReactMarkdown remarkPlugins={[remarkGfm]}>{active.content}</ReactMarkdown></div></section></div>
+        <div className="notebook-split"><section><h2>마크다운 편집</h2><textarea ref={textareaRef} value={active.content} readOnly={readOnly} onChange={event => edit({ content: event.target.value })} onPaste={event => void pasteImage(event)} onScroll={syncScroll('textarea')} placeholder="진단 내용을 작성하세요. 스크린샷은 이곳에 붙여넣으세요." spellCheck={false}/></section><section><h2>실시간 미리보기</h2><div className="notebook-preview" ref={previewRef} onScroll={syncScroll('preview')}><ReactMarkdown remarkPlugins={[remarkGfm]}>{active.content}</ReactMarkdown></div></section></div>
       </> : <div className="notebook-empty">{otherMode && !ownerId ? '사용자를 선택하세요.' : '기록을 선택하거나 새 기록을 만드세요.'}</div>}</main>
     </div>
   </div>
