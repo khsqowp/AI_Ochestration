@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Bot } from 'lucide-react'
 import { GlassFold } from '../../components/GlassFold'
 import { LandingWeather } from './LandingWeather'
+import { LandingWatch } from './LandingWatch'
 
 export function LandingPage() {
   const navigate = useNavigate()
@@ -43,7 +44,10 @@ export function LandingPage() {
           <time className="landing-time">{time}</time>
           <p className="landing-date" onClick={tapDate}>{date}</p>
         </div>
-        <LandingWeather/>
+        <div className="landing-right">
+          <LandingWatch/>
+          <LandingWeather/>
+        </div>
       </div>
     </div>
   </div>

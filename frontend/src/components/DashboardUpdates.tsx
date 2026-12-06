@@ -8,6 +8,12 @@ export type UpdateGroup = {
 // Public-facing product updates, kept separate from private task execution history.
 export const updates: UpdateGroup[] = [
   {
+    date: '2026-12-06',
+    items: [
+      '랜딩 페이지 날씨 위에 로그인 상태에서만 보이는 다가오는 CTF·최근 사건사고 요약 리스트 추가',
+    ],
+  },
+  {
     date: '2026-12-03',
     items: [
       'iframe 삽입 확인 도구를 대상 페이지가 가려지지 않고 보이도록 수정하고, 표시 결과와 취약점 영향 판정을 구분',
