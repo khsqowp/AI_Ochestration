@@ -5,12 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/write-build-info.mjs && tsc -b && vite build && node scripts/update-omakase-dates.mjs && node scripts/generate-omakase-pages.mjs",
+    "build": "node scripts/write-build-info.mjs && node scripts/copy-tinymce.mjs && tsc -b && vite build && node scripts/update-omakase-dates.mjs && node scripts/generate-omakase-pages.mjs",
+    "postinstall": "node scripts/copy-tinymce.mjs",
     "test": "vitest run"
   },
   "dependencies": {
-    "@milkdown/crepe": "^7.23.1",
-    "@milkdown/kit": "^7.23.1",
+    "@tinymce/tinymce-react": "^6.3.1",
     "@vitejs/plugin-react": "^6.0.3",
     "box2d-wasm": "^7.0.0",
     "d3-force": "^3.0.0",
@@ -27,6 +27,7 @@
     "remark-gfm": "^4.0.1",
     "tesseract.js": "^6.0.1",
     "three": "^0.186.1",
+    "tinymce": "^7.9.3",
     "topojson-client": "^3.1.0",
     "typescript": "^7.0.2",
     "vgpu": "^0.5.0",

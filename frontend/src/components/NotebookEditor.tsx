@@ -1,44 +1,32 @@
-import { useEffect, useRef } from 'react'
-import { Crepe } from '@milkdown/crepe'
-import '@milkdown/crepe/theme/classic.css'
+import { Editor } from '@tinymce/tinymce-react'
 
-/* WYSIWYG 마크다운 에디터 (Milkdown Crepe). 보이는 그대로 입력하면서 내부적으로
-   마크다운 문자열을 유지 -- 분리된 "편집/미리보기" 패널과 그 사이 이중 스크롤을 없앤다.
-   Crepe는 생성 뒤 문서 내용을 통째로 바꾸는 API가 없어서, 기록을 바꿀 때는 부모가
-   key(entry id)를 바꿔 이 컴포넌트를 통째로 다시 마운트한다. */
+/* 고전적인 HTML WYSIWYG 에디터 (TinyMCE, 자가호스팅). 이미지는 선택 후 드래그 핸들로
+   크기 조절, 더블클릭하면 속성 다이얼로그(크기 입력), 범위 선택 후 Ctrl+B/툴바로 볼드 등
+   -- 전부 기본 플러그인만으로 동작. 저장 포맷은 마크다운이 아니라 HTML 문자열이다. */
 export function NotebookEditor({ value, onChange, onUploadImage, readOnly }: {
   value: string
-  onChange: (markdown: string) => void
-  onUploadImage: (file: File) => Promise<string>
+  onChange: (html: string) => void
+  onUploadImage: (blob: Blob, filename: string) => Promise<string>
   readOnly: boolean
 }) {
-  const hostRef = useRef<HTMLDivElement>(null)
-  const crepeRef = useRef<Crepe | null>(null)
-  const onChangeRef = useRef(onChange)
-  onChangeRef.current = onChange
-  const onUploadRef = useRef(onUploadImage)
-  onUploadRef.current = onUploadImage
-
-  useEffect(() => {
-    if (!hostRef.current) return
-    let disposed = false
-    const crepe = new Crepe({
-      root: hostRef.current,
-      defaultValue: value,
-      featureConfigs: {
-        [Crepe.Feature.ImageBlock]: { onUpload: file => onUploadRef.current(file) },
-      },
-    })
-    crepeRef.current = crepe
-    crepe.setReadonly(readOnly)
-    crepe.on(api => api.markdownUpdated((_ctx, markdown, prevMarkdown) => { if (!disposed && markdown !== prevMarkdown) onChangeRef.current(markdown) }))
-    void crepe.create()
-    return () => { disposed = true; crepeRef.current = null; void crepe.destroy() }
-    // 마운트당 1회만 생성 -- 기록 전환 시 부모가 key를 바꿔 이 컴포넌트째로 재마운트한다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => { crepeRef.current?.setReadonly(readOnly) }, [readOnly])
-
-  return <div className="notebook-wysiwyg" ref={hostRef}/>
+  return <Editor
+    tinymceScriptSrc="/tinymce/tinymce.min.js"
+    licenseKey="gpl"
+    initialValue={value}
+    disabled={readOnly}
+    onEditorChange={content => onChange(content)}
+    init={{
+      height: 500,
+      menubar: false,
+      plugins: 'lists link image table code autolink',
+      toolbar: 'undo redo | blocks | bold italic underline strikethrough | bullist numlist | link image table | code',
+      content_style: 'body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 14px; line-height: 1.7; }',
+      automatic_uploads: true,
+      file_picker_types: 'image',
+      images_upload_handler: blobInfo => onUploadImage(blobInfo.blob(), blobInfo.filename()),
+      paste_data_images: true,
+      branding: false,
+      promotion: false,
+    }}
+  />
 }

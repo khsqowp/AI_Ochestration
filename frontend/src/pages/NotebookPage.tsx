@@ -18,6 +18,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 const json = (method: string, body: object): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 const timestamp = (value: string) => new Date(value).toLocaleString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 const statusLabels: Record<Status, string> = { GOOD: '양호', VULNERABLE: '취약', REMEDIATION_REQUIRED: '재조치요청' }
+const excerptOf = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 110)
 const draftKey = (entry: Entry) => `notebook-draft:${entry.ownerId}:${entry.id}`
 const draftContent = (entry: Entry) => JSON.stringify({ title: entry.title, status: entry.status, content: entry.content })
 const hasDraft = (entry: Entry) => { try { return sessionStorage.getItem(draftKey(entry)) !== null } catch { return false } }
@@ -168,10 +169,10 @@ export function NotebookPage() {
       setError('')
     } catch { setError('기록을 삭제하지 못했습니다.') }
   }
-  const uploadImage = async (file: File): Promise<string> => {
+  const uploadImage = async (blob: Blob, filename: string): Promise<string> => {
     const current = activeRef.current
     if (!current) { setError('이미지를 붙이려면 먼저 새 기록을 만드세요.'); throw new Error('no active entry') }
-    const form = new FormData(); form.append('file', file, file.name || 'screenshot.png')
+    const form = new FormData(); form.append('file', blob, filename || 'screenshot.png')
     try {
       const uploaded = await api<ImageResult>(`/entries/${current.id}/images`, { method: 'POST', body: form })
       setError('')
@@ -180,7 +181,7 @@ export function NotebookPage() {
   }
 
   return <div className="page notebook-page">
-    <header className="notebook-header"><div><p className="eyebrow">DIAGNOSIS NOTEBOOK</p><h1>진단 기록판</h1><p className="muted">마크다운으로 진단 결과를 기록하고 스크린샷을 붙여넣으세요.</p></div>
+    <header className="notebook-header"><div><p className="eyebrow">DIAGNOSIS NOTEBOOK</p><h1>진단 기록판</h1><p className="muted">진단 결과를 기록하고 스크린샷을 붙여넣으세요.</p></div>
       {isAdmin && <label className="notebook-other"><input type="checkbox" checked={otherMode} onChange={event => { const checked = event.target.checked; void flush().then(() => { setOtherMode(checked); setOwnerId('') }).catch(() => setError('기록을 저장하지 못했습니다. 다시 저장한 뒤 이동하세요.')) }}/> 다른 사용자 기록 보기</label>}
     </header>
     {isAdmin && otherMode && <div className="notebook-owner"><label htmlFor="notebook-owner-select">사용자 선택</label><select id="notebook-owner-select" value={ownerId} onChange={event => { const nextOwnerId = event.target.value; void flush().then(() => setOwnerId(nextOwnerId)).catch(() => setError('기록을 저장하지 못했습니다. 다시 저장한 뒤 이동하세요.')) }}><option value="">사용자를 선택하세요</option>{owners.map(owner => <option key={owner.id} value={owner.id}>{owner.displayName} ({owner.email})</option>)}</select></div>}
@@ -190,7 +191,7 @@ export function NotebookPage() {
       <aside className="notebook-sidebar"><div className="notebook-sidebar-head"><strong>기록 목록 <span>{entries.length}</span></strong>{!readOnly && !otherMode && <button className="notebook-add" onClick={() => void create()}>+ 새 기록</button>}</div>
         {loading ? <p className="empty-state">불러오는 중…</p> : entries.length === 0 ? <p className="empty-state">기록이 없습니다.</p> : entries.map(entry => <div className={`notebook-list-item ${active?.id === entry.id ? 'active' : ''}`} key={entry.id}>
           <div className="notebook-list-row"><button className="notebook-open" onClick={() => openEntry(entry)}><strong>{entry.title}</strong><small>{timestamp(entry.updatedAt)}</small></button><button className="notebook-expand" aria-label={`${entry.title} 미리보기 ${expanded.includes(entry.id) ? '접기' : '펼치기'}`} aria-expanded={expanded.includes(entry.id)} onClick={() => setExpanded(previous => previous.includes(entry.id) ? previous.filter(id => id !== entry.id) : [...previous, entry.id])}>{expanded.includes(entry.id) ? '▴' : '▾'}</button>{!readOnly && !otherMode && <button className="notebook-delete" aria-label={`${entry.title} 삭제`} onClick={() => void remove(entry)}>×</button>}</div>
-          {expanded.includes(entry.id) && <p className="notebook-excerpt">{entry.content.trim().slice(0, 110) || '내용이 없습니다.'}</p>}</div>)}
+          {expanded.includes(entry.id) && <p className="notebook-excerpt">{excerptOf(entry.content) || '내용이 없습니다.'}</p>}</div>)}
       </aside>
       <main className="notebook-main">{active ? <><div className="notebook-editor-head"><input className="notebook-title" aria-label="기록 제목" value={active.title} maxLength={200} readOnly={readOnly} onChange={event => edit({ title: event.target.value })}/><span className="notebook-save">{readOnly ? '읽기 전용' : saveState === 'saving' ? '저장 중…' : saveState === 'saved' ? '방금 저장됨' : saveState === 'error' ? '저장 안 됨 - 재시도 필요' : saveState === 'pending' ? '저장 대기 중…' : ''}</span></div>
         <div className="notebook-status" role="group" aria-label="진단 상태">{(Object.keys(statusLabels) as Status[]).map(status => <button key={status} type="button" className={`${status.toLowerCase()} ${active.status === status ? 'selected' : ''}`} disabled={readOnly} aria-pressed={active.status === status} onClick={() => edit({ status })}>{statusLabels[status]}</button>)}</div>
