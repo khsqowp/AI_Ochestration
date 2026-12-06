@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Bot } from 'lucide-react'
-import { HolographicCard } from '../../components/HolographicCard'
+import { GlassFold } from '../../components/GlassFold'
 import { LandingWeather } from './LandingWeather'
 
 export function LandingPage() {
@@ -25,7 +25,9 @@ export function LandingPage() {
   const date = now.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
 
   return <div className="landing landing-3d">
-    <div className="landing-canvas-host"><HolographicCard/></div>
+    <div className="landing-canvas-host">
+      <GlassFold className="landing-canvas" color1="#2a2458" color2="#07070d" color3="#9d8dff" speed={0.3} scale={1.1} noise={0.08}/>
+    </div>
     <div className="landing-veil" aria-hidden="true"/>
     <div className="landing-ui">
       <div className="landing-mark">
