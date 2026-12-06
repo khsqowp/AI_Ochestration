@@ -9,8 +9,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@milkdown/crepe": "^7.23.1",
-    "@milkdown/kit": "^7.23.1",
     "@vitejs/plugin-react": "^6.0.3",
     "box2d-wasm": "^7.0.0",
     "d3-force": "^3.0.0",
