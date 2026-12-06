@@ -25,12 +25,14 @@ export function DashboardUpdatePopup() {
   }
 
   if (!visible || !newGroups?.length) return null
-  return <PanelFrame eyebrow="PRODUCT UPDATES" title="새로운 업데이트" onClose={close}>
-    <div className="dashboard-updates-list">
-      {newGroups.map(group => <section className="dashboard-update-group" key={group.date}>
-        <h3><time dateTime={group.date}>{group.date.replaceAll('-', '.')}</time></h3>
-        <ul>{group.items.map(item => <li key={item}>{item}</li>)}</ul>
-      </section>)}
-    </div>
-  </PanelFrame>
+  return <div className="dashboard-update-overlay">
+    <PanelFrame eyebrow="PRODUCT UPDATES" title="새로운 업데이트" onClose={close} className="dashboard-update-popup">
+      <div className="dashboard-updates-list">
+        {newGroups.map(group => <section className="dashboard-update-group" key={group.date}>
+          <h3><time dateTime={group.date}>{group.date.replaceAll('-', '.')}</time></h3>
+          <ul>{group.items.map(item => <li key={item}>{item}</li>)}</ul>
+        </section>)}
+      </div>
+    </PanelFrame>
+  </div>
 }
