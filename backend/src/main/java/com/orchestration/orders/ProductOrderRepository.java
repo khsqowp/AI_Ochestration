@@ -8,4 +8,6 @@ interface ProductOrderRepository extends JpaRepository<ProductOrderItem, UUID> {
   List<ProductOrderItem> findByPersonNameAndPinOrderByPositionAsc(String personName, String pin);
 
   List<ProductOrderItem> findAllByOrderByPersonNameAscPinAscPositionAsc();
+
+  boolean existsByPersonName(String personName);
 }

@@ -1,10 +1,13 @@
 package com.orchestration.orders;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,13 +16,50 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ProductOrderService {
   private static final List<String> UNITS = List.of("EA", "BOX");
+  private static final int MAX_PIN_ATTEMPTS = 5;
+  private static final Duration PIN_ATTEMPT_WINDOW = Duration.ofMinutes(10);
+  private static final Duration PIN_LOCKOUT_DURATION = Duration.ofMinutes(15);
 
   private final ProductOrderRepository repository;
+  /** In-memory only (cleared on restart) -- this guards a 4-digit PIN lookup on a small personal order
+   * board, not a real auth system, so a DB-backed table would be over-engineering. */
+  private final Map<String, PinAttemptState> pinAttempts = new ConcurrentHashMap<>();
 
   ProductOrderService(ProductOrderRepository repository) { this.repository = repository; }
 
   public List<ProductOrderItem> list(String personName, String pin) {
-    return repository.findByPersonNameAndPinOrderByPositionAsc(normName(personName), normPin(pin));
+    String name = normName(personName);
+    String code = normPin(pin);
+    checkNotLockedOut(name);
+    List<ProductOrderItem> rows = repository.findByPersonNameAndPinOrderByPositionAsc(name, code);
+    if (rows.isEmpty() && repository.existsByPersonName(name)) recordFailedPinAttempt(name);
+    else pinAttempts.remove(name);
+    return rows;
+  }
+
+  private void checkNotLockedOut(String name) {
+    PinAttemptState state = pinAttempts.get(name);
+    if (state != null && state.lockedUntil != null && Instant.now().isBefore(state.lockedUntil))
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "PIN 확인 시도가 너무 많습니다. 잠시 후 다시 시도하세요.");
+  }
+
+  private void recordFailedPinAttempt(String name) {
+    Instant now = Instant.now();
+    pinAttempts.compute(name, (k, state) -> {
+      if (state == null || now.isAfter(state.windowStart.plus(PIN_ATTEMPT_WINDOW))) {
+        state = new PinAttemptState(now);
+      }
+      state.count++;
+      if (state.count >= MAX_PIN_ATTEMPTS) state.lockedUntil = now.plus(PIN_LOCKOUT_DURATION);
+      return state;
+    });
+  }
+
+  private static final class PinAttemptState {
+    final Instant windowStart;
+    int count;
+    Instant lockedUntil;
+    PinAttemptState(Instant windowStart) { this.windowStart = windowStart; }
   }
 
   /** Replace the whole list for one person. Existing rows are reused slot-by-slot so the two "bought"
