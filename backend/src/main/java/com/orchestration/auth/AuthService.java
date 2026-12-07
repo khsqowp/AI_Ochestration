@@ -19,6 +19,12 @@ public class AuthService {
   private final PasswordEncoder encoder;
   private final SecureRandom random = new SecureRandom();
 
+  /** BCrypt hash of an arbitrary placeholder, never meant to match anything — used only to make the
+   * "unknown id" login path pay the same BCrypt cost as the "wrong password" path, closing a timing
+   * side-channel that otherwise lets an attacker enumerate valid account ids. */
+  private static final String DUMMY_PASSWORD_HASH =
+      "$2a$10$7EqJtq98hPqEX7fNZaFWoOhi4Deue30o9rh9eOnrrp5GnqpEBBjCW";
+
   AuthService(AppUserRepository users, UserSessionRepository sessions, AuthProperties properties, JwtService jwt, PasswordEncoder encoder) {
     this.users = users; this.sessions = sessions; this.properties = properties; this.jwt = jwt; this.encoder = encoder;
   }
@@ -41,7 +47,12 @@ public class AuthService {
    * indistinguishable between "no such id" and "wrong password" — see {@link InvalidCredentialsException}. */
   @Transactional
   public SessionResult login(String loginId, String rawPassword) {
-    AppUser user = users.findByEmail(loginId).orElseThrow(InvalidCredentialsException::new);
+    Optional<AppUser> found = users.findByEmail(loginId);
+    if (found.isEmpty()) {
+      encoder.matches(rawPassword, DUMMY_PASSWORD_HASH);
+      throw new InvalidCredentialsException();
+    }
+    AppUser user = found.get();
     if (user.getPasswordHash() == null || !encoder.matches(rawPassword, user.getPasswordHash())) throw new InvalidCredentialsException();
     return issueSession(user, true);
   }
