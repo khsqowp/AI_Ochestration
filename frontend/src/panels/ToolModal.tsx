@@ -38,6 +38,7 @@ import { CloudStorageCheckBuilder } from '../payloads/cloudStorageCheck'
 import { OsCommandInjectionBuilder } from '../payloads/osCommandInjection'
 import { PromptInjectionBuilder } from '../payloads/promptInjection'
 import { DnsTakeoverCheckBuilder } from '../payloads/dnsTakeoverCheck'
+import { ImageCodeConverterBuilder } from '../payloads/imageCodeConverter'
 import {
   CdnCacheBehaviorBuilder,
   DnsDelegationAuditBuilder,
@@ -82,6 +83,7 @@ const PAYLOAD_BUILDERS: Record<string, ComponentType> = {
   'os-command-injection': OsCommandInjectionBuilder,
   'prompt-injection': PromptInjectionBuilder,
   'dns-takeover-check': DnsTakeoverCheckBuilder,
+  'image-code-converter': ImageCodeConverterBuilder,
   'cdn-cache-behavior': CdnCacheBehaviorBuilder,
   'stack-fingerprint': StackFingerprintBuilder,
   'release-artifact-check': ReleaseArtifactCheckBuilder,

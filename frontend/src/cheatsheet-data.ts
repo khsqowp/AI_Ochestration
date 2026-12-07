@@ -170,6 +170,10 @@ export const CHEATSHEET_CATEGORIES: CheatSheetCategory[] = [
       { id: 'js-library-vuln-scanner', name: 'JS 라이브러리 취약점 탐지', base: '', options: [], note: 'HTML/스크립트 URL/버전 배너에서 JavaScript 라이브러리 버전을 추출해 내장 권고 DB와 비교합니다.' },
       { id: 'wsdl-to-soap', name: 'WSDL → SOAP 생성기', base: '', options: [], note: 'WSDL operation에서 SOAP 1.1/1.2 요청 envelope를 생성합니다.' },
       {
+        id: 'image-code-converter', name: '이미지 ↔ 코드 변환기', base: '', options: [],
+        note: '이미지를 Base64/Hex/Ascii85/URL 인코딩, C/Python/JS 바이트 배열, XBM/XPM으로 변환하거나 반대로 그 코드를 다시 이미지로 복원합니다. 파일 업로드 취약점 검증용으로, 열면 진단 마커 텍스트가 보이는 테스트 이미지도 생성할 수 있습니다. 전부 브라우저 안에서만 처리됩니다.',
+      },
+      {
         id: 'rainbow-crack', name: '레인보우 테이블 크랙', base: '', options: [],
         note: '해시값만 넣으면 내장 사전으로 크랙을 시도하고, 원본값을 넣으면 MD5/SHA1/SHA256/SHA384/SHA512 를 계산합니다(해시값을 같이 넣으면 일치 여부 검증). 전부 브라우저 안에서만 계산됩니다.',
       },

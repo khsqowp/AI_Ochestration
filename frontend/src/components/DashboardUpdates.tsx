@@ -8,6 +8,12 @@ export type UpdateGroup = {
 // Public-facing product updates, kept separate from private task execution history.
 export const updates: UpdateGroup[] = [
   {
+    date: '2026-12-07',
+    items: [
+      '진단 도구에 "이미지 ↔ 코드 변환기" 추가 -- 이미지를 Base64/Hex/Ascii85/URL 인코딩, C/Python/JS 바이트 배열, XBM/XPM으로 변환하거나 반대로 복원. 파일 업로드 취약점 검증용 마커 이미지 생성 기능 포함',
+    ],
+  },
+  {
     date: '2026-12-06',
     items: [
       '랜딩 페이지 날씨 위에 로그인 상태에서만 보이는 다가오는 CTF·최근 사건사고 요약 리스트 추가',
