@@ -7,10 +7,12 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -71,7 +73,10 @@ public class NotebookController {
     String contentType = file.getContentType();
     if (!List.of("image/png", "image/jpeg", "image/gif", "image/webp").contains(contentType) || file.getSize() > MAX_IMAGE_BYTES || file.isEmpty())
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "10MB 이하 이미지 파일만 업로드할 수 있습니다.");
-    NotebookImage image = notebook.saveImage(id, entry.getOwnerId(), file.getOriginalFilename(), contentType, file.getBytes());
+    byte[] bytes = file.getBytes();
+    if (!isActuallyAnImage(contentType, bytes))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "파일 내용이 이미지 형식이 아닙니다.");
+    NotebookImage image = notebook.saveImage(id, entry.getOwnerId(), file.getOriginalFilename(), contentType, bytes);
     return new ImageResponse(image.getId().toString(), "/api/notebook/images/" + image.getId());
   }
   @GetMapping("/images/{id}")
@@ -86,6 +91,17 @@ public class NotebookController {
     AuthService.UserProfile caller = caller(token);
     if (caller.role() != Role.ADMIN) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     return notebook.listOtherUsers(UUID.fromString(caller.id())).stream().map(OwnerResponse::from).toList();
+  }
+  /** Content-Type is client-supplied and trivially spoofable, so verify the bytes themselves decode
+   * as the claimed image format. ImageIO has no built-in WebP reader, so that one case is checked via
+   * its RIFF/WEBP magic bytes instead of a decode. */
+  private static boolean isActuallyAnImage(String contentType, byte[] bytes) throws IOException {
+    if ("image/webp".equals(contentType)) {
+      return bytes.length >= 12
+          && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+          && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
+    }
+    return ImageIO.read(new ByteArrayInputStream(bytes)) != null;
   }
   private AuthService.UserProfile caller(String token) {
     return auth.validate(token).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
