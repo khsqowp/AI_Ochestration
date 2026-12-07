@@ -81,8 +81,9 @@ export function OrderBoardPage() {
     }
   }
 
-  const mine = useMemo(() => groups.find(g => keyOf(g) === me) ?? null, [groups, me])
-  const others = useMemo(() => groups.filter(g => keyOf(g) !== me), [groups, me])
+  const mineIndex = useMemo(() => groups.findIndex((g, i) => keyOf(g, i) === me), [groups, me])
+  const mine = mineIndex >= 0 ? groups[mineIndex] : null
+  const others = useMemo(() => groups.filter((g, i) => keyOf(g, i) !== me), [groups, me])
 
   return <div className="page order-board-page">
     <div className="ob-head">
@@ -91,7 +92,7 @@ export function OrderBoardPage() {
         내 이름
         <select value={me} onChange={e => setMine(e.target.value)}>
           <option value="">선택 안 함</option>
-          {groups.map(g => <option key={keyOf(g)} value={keyOf(g)}>{g.personName} (#{g.pin})</option>)}
+          {groups.map((g, i) => <option key={keyOf(g, i)} value={keyOf(g, i)}>{g.personName}</option>)}
         </select>
       </label>
     </div>
@@ -106,7 +107,7 @@ export function OrderBoardPage() {
 
     {others.length > 0 && <div className="ob-section">
       <p className="ob-label">{mine ? '다른 사람이 주문한 표' : '주문한 표'}</p>
-      {others.map(g => <OrderTable key={keyOf(g)} group={g} onToggle={toggle}/>)}
+      {others.map((g, i) => <OrderTable key={keyOf(g, i)} group={g} onToggle={toggle}/>)}
     </div>}
   </div>
 }
