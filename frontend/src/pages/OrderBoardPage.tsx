@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import type { PersonOrders } from '../lib/types'
 
 const ME_KEY = 'order-board:me'
-const keyOf = (p: PersonOrders) => `${p.personName} ${p.pin}`
+const keyOf = (p: PersonOrders, i: number) => `${p.personName}-${i}`
 const unitLabel = (u: string) => (u === 'BOX' ? 'box' : '개')
 
 function OrderTable({ group, onToggle }: { group: PersonOrders; onToggle: (id: string, field: 'boughtPrimary' | 'boughtAlt', value: boolean) => void }) {
   return <section className="ob-table">
-    <h3>{group.personName} <small>#{group.pin}</small></h3>
+    <h3>{group.personName}</h3>
     <div className="ob-grid-wrap">
       <table className="ob-grid">
         <thead><tr>

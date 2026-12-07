@@ -11,7 +11,7 @@ export type OrderItem = {
   boughtPrimary?: boolean
   boughtAlt?: boolean
 }
-export type PersonOrders = { personName: string; pin: string; items: OrderItem[] }
+export type PersonOrders = { personName: string; items: OrderItem[] }
 export type AccessPoint = {
   ip: string; lat: number; lon: number; accuracy: 'cf' | 'ipapi'
   city: string | null; region: string | null; country: string | null; countryCode: string | null
