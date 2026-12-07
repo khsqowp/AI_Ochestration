@@ -20,7 +20,11 @@ export function OrderPage() {
     if (!identOk) { setMsg({ kind: 'err', text: '이름과 숫자 4자리를 입력하세요.' }); return }
     setBusy(true); setMsg(null)
     try {
-      const res = await fetch(`/api/orders/mine?name=${encodeURIComponent(name.trim())}&pin=${pin}`)
+      const res = await fetch('/api/orders/mine', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim(), pin }),
+      })
       if (!res.ok) throw new Error(String(res.status))
       const data = (await res.json()) as OrderItem[]
       setRows(data.length ? data.map(d => ({
