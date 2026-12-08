@@ -1,6 +1,6 @@
 ## 2026-12-08 (Codex, 로컬 CVE DB 조회 완료)
 - `/api/diag/local-cve-lookup` 인증 POST endpoint와 `LocalCveLookupService`를 추가했다. `${LOCAL_CVE_DB_PATH}` 설정(기본 `/Users/user/CODE/cve-intel-raw/links.db`), SQLite `mode=ro`, API lookup 당 새 연결, 앱 시작 시 `cpe_dict` distinct-name popularity index를 구성한다.
-- CPE criteria version이 입력 버전과 같으면 `versionBounded=true`, literal `*`이면 범위를 알 수 없는 가능한 결과로 `false`를 반환한다. 동일 CVE는 한 행으로 합치고 exact 기준이 있으면 wildcard 기준보다 우선한다. DB schema에 version range/title/description 컬럼은 없으므로 range 비교나 가짜 요약을 만들지 않는다. 응답은 최대 25 input, 후보별 최대 200개의 고유 CVE; UI에서 ambiguous 후보 section은 최대 8개까지 제공한다.
+- CPE criteria version이 입력 버전과 같으면 `versionBounded=true`, literal `*`이면 범위를 알 수 없는 가능한 결과로 `false`를 반환한다. 동일 CVE는 한 행으로 합치고 exact 기준이 있으면 wildcard 기준보다 우선한다. DB schema에 version range/title/description 컬럼은 없으므로 range 비교나 가짜 요약을 만들지 않는다. 응답은 최대 25 input, 입력별 전체 후보, 후보별 최대 200개의 고유 CVE를 반환한다.
 - React 진단 도구에 반복 입력, 버전 칸 blur 자동 행 추가, 명시적 추가 버튼, OCR prefill, ambiguous 후보 개별 닫기와 criteria 표를 추가했다. 기존 Vulners 기반 `stack-cve`는 수정하지 않았다.
 - fixture 테스트 4건과 전체 `mvn test` 409건 통과(JDK 21, 실패/오류/건너뜀 0). `npm run build` 및 `git diff --check` 통과. 브라우저 시각 검증/서버 배포는 하지 않았다. 로컬 DB row count는 cpe_dict 1,890,627, cve_cpe_criteria 3,315,334이며 사용자 제공 schema와 다른 컬럼은 확인하지 않았다.
 - 로컬 commit은 다음 줄 `git log -1`로 확인한다. push/deploy는 하지 않았다.

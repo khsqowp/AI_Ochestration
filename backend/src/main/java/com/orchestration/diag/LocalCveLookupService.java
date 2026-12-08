@@ -86,7 +86,7 @@ class LocalCveLookupService {
     if (candidates.isEmpty()) return new ItemResult(query.product(), query.version(), false, List.of(), null);
     try (Connection connection = openReadOnly()) {
       List<CandidateResult> results = new ArrayList<>();
-      for (Candidate candidate : candidates.stream().limit(8).toList()) {
+      for (Candidate candidate : candidates) {
         results.add(new CandidateResult(candidate.vendor, candidate.product, candidate.popularity,
             findCves(connection, candidate, query.version())));
       }
