@@ -1502,6 +1502,11 @@ small { letter-spacing:.005em; line-height:1.55; }
 .network-diagnostics-history-snippet { font-size:11px; color:#4b4570; overflow-wrap:anywhere; }
 .network-diagnostics-result-label { font-weight:400; color:#6b6880; }
 @media (max-width:720px) { .network-diagnostics-form { grid-template-columns:1fr; } }
+.local-cve-input-rows { margin:14px 0 16px; }
+.local-cve-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(120px,.45fr) auto; gap:8px; }
+.local-cve-row + .local-cve-row { margin-top:8px; }
+@media (max-width:720px) { .local-cve-row { grid-template-columns:1fr; } }
+.local-cve-actions { display:flex; gap:8px; margin-bottom:12px; }
 .stack-cve-results { display:grid; gap:18px; margin-top:16px; }
 .stack-cve-item h3 { margin:0 0 8px; font-size:13px; }
 .stack-cve-table { width:100%; border-collapse:collapse; font-size:12px; }

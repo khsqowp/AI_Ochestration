@@ -67,12 +67,12 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
       <input type="file" accept="image/*" onChange={event => void runOcr(event.target.files?.[0])} disabled={ocrBusy}/>
       {ocrBusy && <p className="diag-result-empty">이미지에서 텍스트를 인식하고 있습니다…</p>}
       {ocrError && <p role="alert" className="network-diagnostics-error">{ocrError}</p>}
-      <div className="local-cve-input-rows">{rows.map((row, index) => <div key={index} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(120px, .45fr) auto', gap: 8, marginBottom: 8 }}>
-        <input className="payload-builder-textarea" aria-label="벤더/제품명" value={row.product} onChange={event => updateRow(index, 'product', event.target.value)} placeholder="벤더/제품명 (예: nginx, f5 nginx)"/>
-        <input className="payload-builder-textarea" aria-label="버전" value={row.version} onChange={event => updateRow(index, 'version', event.target.value)} onBlur={() => { if (index === rows.length - 1 && row.version.trim()) appendRow() }} placeholder="버전"/>
+      <div className="local-cve-input-rows">{rows.map((row, index) => <div key={index} className="local-cve-row">
+        <input className="payload-builder-input" aria-label="벤더/제품명" value={row.product} onChange={event => updateRow(index, 'product', event.target.value)} placeholder="벤더/제품명 (예: nginx, f5 nginx)"/>
+        <input className="payload-builder-input" aria-label="버전" value={row.version} onChange={event => updateRow(index, 'version', event.target.value)} onBlur={() => { if (index === rows.length - 1 && row.version.trim()) appendRow() }} placeholder="버전"/>
         <button className="btn" aria-label="행 삭제" disabled={rows.length === 1} onClick={() => setRows(current => current.filter((_, i) => i !== index))}><X size={16}/></button>
       </div>)}</div>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}><button className="btn" onClick={appendRow}><Plus size={16}/> 추가</button><button className="btn btn-primary" onClick={() => void convert()} disabled={loading}>{loading ? '조회 중…' : '변환'}</button></div>
+      <div className="local-cve-actions"><button className="btn" onClick={appendRow}><Plus size={16}/> 추가</button><button className="btn btn-primary" onClick={() => void convert()} disabled={loading}>{loading ? '조회 중…' : '변환'}</button></div>
       {error && <p role="alert" className="network-diagnostics-error">{error}</p>}
       {results && <div className="stack-cve-results" aria-live="polite">{results.map((result, itemIndex) => <section className="stack-cve-item" key={`${result.product}-${result.version}-${itemIndex}`}>
         <h3>{result.product} {result.version} <span className="network-diagnostics-result-label">/ 후보 {result.candidates.length}개</span></h3>
