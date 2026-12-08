@@ -287,12 +287,13 @@ class BurpHistoryService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"정렬 조건이 올바르지 않습니다.");
     Sort order = Sort.by(Sort.Direction.fromString(parts[1]),allowed.get(parts[0]));
     String bodyQuery = bodyQ == null ? "" : bodyQ.trim().replace("\"", "");
-    List<UUID> bodyMatchIds;
-    try {
-      bodyMatchIds = bodyQuery.isEmpty() ? null : items.findIdsByBodyText(user.toString(),bodyQuery).stream().map(bytes -> {
-        java.nio.ByteBuffer b=java.nio.ByteBuffer.wrap(bytes); return new UUID(b.getLong(),b.getLong());
-      }).toList();
-    } catch (DataAccessException error) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"본문 검색어가 올바르지 않습니다.",error); }
+    List<UUID> bodyMatchIds = matchIds(items::findIdsByBodyText, user, bodyQuery, "본문 검색어가 올바르지 않습니다.");
+    // ngram min token size is 2 (server default) -- a 1-char query can't be looked up via the
+    // fulltext index, so it falls back to the old unindexed LIKE scan (rare in practice, and cheap
+    // anyway since 1-char terms match so broadly that the (user,capturedAt) index exits early).
+    String literalQuery = regex || q == null ? "" : q.trim();
+    List<UUID> qMatchIds = literalQuery.length() < 2 ? null
+        : matchIds(items::findIdsByText, user, literalQuery, "검색어가 올바르지 않습니다.");
     Specification<BurpHistoryItem> spec = (root, query, cb) -> {
       List<Predicate> p = new ArrayList<>(); p.add(cb.equal(root.get("uploadedByUserId"),user));
       if(bodyMatchIds != null) { if(bodyMatchIds.isEmpty()) p.add(cb.disjunction()); else p.add(root.get("id").in(bodyMatchIds)); }
@@ -306,12 +307,22 @@ class BurpHistoryService {
             cb.isTrue(cb.function("regexp_like", Boolean.class, cb.lower(root.get("url")), cb.literal(pattern))),
             cb.isTrue(cb.function("regexp_like", Boolean.class, cb.lower(root.get("path")), cb.literal(pattern))),
             cb.isTrue(cb.function("regexp_like", Boolean.class, cb.lower(root.get("comment")), cb.literal(pattern))))); }
+        else if (qMatchIds != null) { if(qMatchIds.isEmpty()) p.add(cb.disjunction()); else p.add(root.get("id").in(qMatchIds)); }
         else { String literal=q.toLowerCase(Locale.ROOT).replace("\\","\\\\").replace("%","\\%").replace("_","\\_"); String like="%"+literal+"%"; p.add(cb.or(cb.like(cb.lower(root.get("host")),like,'\\'),cb.like(cb.lower(root.get("url")),like,'\\'),cb.like(cb.lower(root.get("path")),like,'\\'),cb.like(cb.lower(root.get("comment")),like,'\\'))); }
       }
       return cb.and(p.toArray(Predicate[]::new));
     };
     try { return items.findAll(spec, PageRequest.of(Math.max(0,page),Math.max(1,Math.min(size,500)),order)); }
     catch (DataAccessException error) { if (regex) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"정규식이 올바르지 않습니다.",error); throw error; }
+  }
+  private interface FulltextLookup { List<byte[]> apply(String user, String query); }
+  private static List<UUID> matchIds(FulltextLookup lookup, UUID user, String query, String badQueryMessage) {
+    if (query.isEmpty()) return null;
+    try {
+      return lookup.apply(user.toString(), query).stream()
+          .map(bytes -> { java.nio.ByteBuffer b=java.nio.ByteBuffer.wrap(bytes); return new UUID(b.getLong(),b.getLong()); })
+          .toList();
+    } catch (DataAccessException error) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST,badQueryMessage,error); }
   }
   BurpHistoryItem item(UUID id, UUID user) { return items.findByIdAndUploadedByUserId(id,user).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)); }
   @Transactional
