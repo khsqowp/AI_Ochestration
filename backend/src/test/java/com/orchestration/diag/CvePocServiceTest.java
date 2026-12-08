@@ -1,6 +1,7 @@
 package com.orchestration.diag;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -26,7 +27,7 @@ class CvePocServiceTest {
         {"vulnerabilities":[{"cve":{"metrics":{"cvssMetricV31":[{"cvssData":{"baseScore":9.8,"vectorString":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}}]},"references":[{"url":"https://example.test/poc","tags":["Exploit"]},{"url":"https://example.test/advisory","tags":["Vendor Advisory"]}]}}]}
         """;
     FakeHttpClient client = new FakeHttpClient(200, body);
-    CvePocService service = new CvePocService(null, json, "", "", client);
+    CvePocService service = new CvePocService(null, json, "", "", mock(VulnersCacheService.class), client);
     CvePocService.Response result = service.lookup("CVE-2021-44228", false);
     assertTrue(result.exists());
     assertEquals(9.8, result.cvssScore());
@@ -37,7 +38,7 @@ class CvePocServiceTest {
 
   @Test
   void returnsNotFoundForNvd404() {
-    CvePocService service = new CvePocService(null, json, "", "", new FakeHttpClient(404, ""));
+    CvePocService service = new CvePocService(null, json, "", "", mock(VulnersCacheService.class), new FakeHttpClient(404, ""));
     CvePocService.Response result = service.lookup("CVE-2099-12345", false);
     assertFalse(result.exists());
     assertTrue(result.pocReferenceUrls().isEmpty());
@@ -47,7 +48,7 @@ class CvePocServiceTest {
   @Test
   void skipsVulnersWhenApiKeyIsAbsent() throws Exception {
     FakeHttpClient client = new FakeHttpClient(200, "{\"vulnerabilities\":[{\"cve\":{\"references\":[]}}]}");
-    CvePocService service = new CvePocService(null, json, "", "", client);
+    CvePocService service = new CvePocService(null, json, "", "", mock(VulnersCacheService.class), client);
     CvePocService.Response result = service.lookup("CVE-2024-1234", false);
     assertTrue(result.exists());
     assertEquals(1, client.calls);
@@ -62,7 +63,7 @@ class CvePocServiceTest {
         {"vulnerabilities":[{"cve":{"metrics":{},"references":[{"url":"https://localhost/exploit","tags":["Exploit"]}]}}]}
         """;
     FakeHttpClient client = new FakeHttpClient(200, body);
-    CvePocService service = new CvePocService(null, json, "", "", client);
+    CvePocService service = new CvePocService(null, json, "", "", mock(VulnersCacheService.class), client);
     CvePocService.Response result = service.lookup("CVE-2024-9999", true);
     assertTrue(result.exists());
     assertEquals(java.util.List.of("https://localhost/exploit"), result.pocReferenceUrls());
@@ -73,7 +74,7 @@ class CvePocServiceTest {
   @Test
   void handlesNvdUnreachableWithoutThrowing() {
     FakeHttpClient client = new FakeHttpClient();
-    CvePocService service = new CvePocService(null, json, "", "", client);
+    CvePocService service = new CvePocService(null, json, "", "", mock(VulnersCacheService.class), client);
     CvePocService.Response result = service.lookup("CVE-2024-1234", false);
     assertFalse(result.exists());
     assertTrue(result.error().startsWith("NVD 조회 중 오류:"));

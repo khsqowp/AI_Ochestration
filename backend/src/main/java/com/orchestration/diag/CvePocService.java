@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,25 +26,30 @@ import org.springframework.stereotype.Service;
 class CvePocService {
   private static final Pattern CVE_ID = Pattern.compile("(?i)CVE-\\d{4}-\\d{4,}");
   private static final int MAX_REFERENCE_BYTES = 16_000;
+  // A published CVE's reference list almost never changes; cache aggressively so repeat lookups of
+  // the same ID don't re-spend a Vulners credit.
+  private static final java.time.Duration VULNERS_REFS_CACHE_TTL = java.time.Duration.ofDays(180);
   private final LlmGateway llm;
   private final ObjectMapper json;
   private final String nvdApiKey;
   private final String vulnersApiKey;
   private final HttpClient client;
+  private final VulnersCacheService cache;
 
   @Autowired
   CvePocService(LlmGateway llm, ObjectMapper json,
       @Value("${app.nvd.api-key:}") String nvdApiKey,
-      @Value("${app.vulners.api-key:}") String vulnersApiKey) {
-    this(llm, json, nvdApiKey, vulnersApiKey, HttpClient.newBuilder()
+      @Value("${app.vulners.api-key:}") String vulnersApiKey, VulnersCacheService cache) {
+    this(llm, json, nvdApiKey, vulnersApiKey, cache, HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(8)).followRedirects(HttpClient.Redirect.NEVER).build());
   }
 
-  CvePocService(LlmGateway llm, ObjectMapper json, String nvdApiKey, String vulnersApiKey, HttpClient client) {
+  CvePocService(LlmGateway llm, ObjectMapper json, String nvdApiKey, String vulnersApiKey, VulnersCacheService cache, HttpClient client) {
     this.llm = llm;
     this.json = json;
     this.nvdApiKey = nvdApiKey;
     this.vulnersApiKey = vulnersApiKey;
+    this.cache = cache;
     this.client = client;
   }
 
@@ -77,6 +83,12 @@ class CvePocService {
   }
 
   private void addVulnersReferences(String cveId, LinkedHashSet<String> refs) {
+    String cacheKey = "cve-refs:" + cveId.toUpperCase(Locale.ROOT);
+    Optional<String> cached = cache.get(cacheKey, VULNERS_REFS_CACHE_TTL);
+    if (cached.isPresent()) {
+      try { for (String url : json.readValue(cached.get(), String[].class)) addUrl(refs, url); return; }
+      catch (Exception corrupt) { /* fall through and refetch */ }
+    }
     try {
       String body = json.writeValueAsString(java.util.Map.of("id", cveId));
       HttpRequest request = HttpRequest.newBuilder(URI.create("https://vulners.com/api/v3/search/id/"))
@@ -85,8 +97,11 @@ class CvePocService {
       HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
       if (response.statusCode() < 200 || response.statusCode() >= 300) return;
       JsonNode root = json.readTree(response.body());
-      collectExploitUrls(root.path("data"), refs);
-      collectExploitUrls(root.path("result"), refs);
+      LinkedHashSet<String> fetched = new LinkedHashSet<>();
+      collectExploitUrls(root.path("data"), fetched);
+      collectExploitUrls(root.path("result"), fetched);
+      cache.put(cacheKey, json.writeValueAsString(fetched));
+      refs.addAll(fetched);
     } catch (Exception ignored) {
       // Vulners is explicitly best-effort; NVD data remains usable.
     }

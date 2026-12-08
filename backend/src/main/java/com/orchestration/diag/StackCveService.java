@@ -10,34 +10,43 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import com.fasterxml.jackson.core.type.TypeReference;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/** Looks up CVEs for a batch of (product, version) pairs via Vulners' audit/software endpoint. */
+/** Looks up CVEs for a batch of (product, version) pairs via Vulners' audit/software endpoint.
+ * Vulners bills per lookup string, so results are cached by (product, version) to avoid re-spending
+ * credits on repeat lookups of the same software. */
 @Service
 class StackCveService {
   private static final int MAX_ITEMS = 25;
+  // CVE lists for a given software version rarely change day to day; 14 days balances freshness
+  // against not re-billing the same lookup on every repeat visit to the tile.
+  private static final Duration CACHE_TTL = Duration.ofDays(14);
   private static final Pattern CVE_ID = Pattern.compile("(?i)^CVE-\\d{4}-\\d{4,}$");
   private final ObjectMapper json;
   private final String vulnersApiKey;
   private final HttpClient client;
+  private final VulnersCacheService cache;
 
   @Autowired
-  StackCveService(ObjectMapper json, @Value("${app.vulners.api-key:}") String vulnersApiKey) {
-    this(json, vulnersApiKey, HttpClient.newBuilder()
+  StackCveService(ObjectMapper json, @Value("${app.vulners.api-key:}") String vulnersApiKey, VulnersCacheService cache) {
+    this(json, vulnersApiKey, cache, HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(8)).followRedirects(HttpClient.Redirect.NEVER).build());
   }
 
-  StackCveService(ObjectMapper json, String vulnersApiKey, HttpClient client) {
+  StackCveService(ObjectMapper json, String vulnersApiKey, VulnersCacheService cache, HttpClient client) {
     this.json = json;
     this.vulnersApiKey = vulnersApiKey;
+    this.cache = cache;
     this.client = client;
   }
 
@@ -46,13 +55,25 @@ class StackCveService {
         .filter(q -> q.product() != null && !q.product().isBlank() && q.version() != null && !q.version().isBlank())
         .distinct().limit(MAX_ITEMS).toList();
     if (items.isEmpty()) return List.of();
+
+    Map<String, StackResult> cached = new LinkedHashMap<>();
+    List<StackQuery> toFetch = new ArrayList<>();
+    for (StackQuery item : items) {
+      String cacheKey = key(item.product(), item.version());
+      Optional<List<Vulnerability>> hit = cache.get("stack-cve:" + cacheKey, CACHE_TTL).flatMap(this::deserializeVulns);
+      if (hit.isPresent()) cached.put(cacheKey, new StackResult(item.product(), item.version(), hit.get(), null));
+      else toFetch.add(item);
+    }
+    if (toFetch.isEmpty()) return items.stream().map(item -> cached.get(key(item.product(), item.version()))).toList();
+
     if (vulnersApiKey.isBlank()) {
-      return items.stream().map(item -> StackResult.failure(item, "Vulners API 키가 설정되지 않았습니다.")).toList();
+      return items.stream().map(item -> cached.getOrDefault(key(item.product(), item.version()),
+          StackResult.failure(item, "Vulners API 키가 설정되지 않았습니다."))).toList();
     }
     try {
       ObjectNode body = json.createObjectNode();
       ArrayNode software = body.putArray("software");
-      for (StackQuery item : items) {
+      for (StackQuery item : toFetch) {
         ObjectNode entry = software.addObject();
         entry.put("product", item.product());
         entry.put("version", item.version());
@@ -63,7 +84,8 @@ class StackCveService {
           .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body), StandardCharsets.UTF_8)).build();
       HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
       if (response.statusCode() < 200 || response.statusCode() >= 300) {
-        return items.stream().map(item -> StackResult.failure(item, "Vulners 조회 실패 (HTTP " + response.statusCode() + ")")).toList();
+        String message = "Vulners 조회 실패 (HTTP " + response.statusCode() + ")";
+        return items.stream().map(item -> cached.getOrDefault(key(item.product(), item.version()), StackResult.failure(item, message))).toList();
       }
       Map<String, JsonNode> byKey = new LinkedHashMap<>();
       JsonNode resultArray = json.readTree(response.body()).path("result");
@@ -71,14 +93,23 @@ class StackCveService {
         JsonNode input = entry.path("input");
         byKey.put(key(input.path("product").asText(""), input.path("version").asText("")), entry);
       }
-      return items.stream().map(item -> {
-        JsonNode entry = byKey.get(key(item.product(), item.version()));
+      for (StackQuery item : toFetch) {
+        String cacheKey = key(item.product(), item.version());
+        JsonNode entry = byKey.get(cacheKey);
         List<Vulnerability> vulns = entry == null ? List.of() : collectVulnerabilities(entry.path("vulnerabilities"));
-        return new StackResult(item.product(), item.version(), vulns, null);
-      }).toList();
+        cached.put(cacheKey, new StackResult(item.product(), item.version(), vulns, null));
+        try { cache.put("stack-cve:" + cacheKey, json.writeValueAsString(vulns)); } catch (Exception ignored) { }
+      }
+      return items.stream().map(item -> cached.get(key(item.product(), item.version()))).toList();
     } catch (Exception exception) {
-      return items.stream().map(item -> StackResult.failure(item, "Vulners 조회 중 오류: " + shortError(exception))).toList();
+      String message = "Vulners 조회 중 오류: " + shortError(exception);
+      return items.stream().map(item -> cached.getOrDefault(key(item.product(), item.version()), StackResult.failure(item, message))).toList();
     }
+  }
+
+  private Optional<List<Vulnerability>> deserializeVulns(String serialized) {
+    try { return Optional.of(json.readValue(serialized, new TypeReference<List<Vulnerability>>() {})); }
+    catch (Exception corrupt) { return Optional.empty(); }
   }
 
   private List<Vulnerability> collectVulnerabilities(JsonNode array) {
