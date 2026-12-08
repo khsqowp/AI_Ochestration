@@ -80,7 +80,7 @@ class CvePocService {
     try {
       String body = json.writeValueAsString(java.util.Map.of("id", cveId));
       HttpRequest request = HttpRequest.newBuilder(URI.create("https://vulners.com/api/v3/search/id/"))
-          .timeout(Duration.ofSeconds(12)).header("apiKey", vulnersApiKey).header("Content-Type", "application/json")
+          .timeout(Duration.ofSeconds(12)).header("X-Api-Key", vulnersApiKey).header("Content-Type", "application/json")
           .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build();
       HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
       if (response.statusCode() < 200 || response.statusCode() >= 300) return;
