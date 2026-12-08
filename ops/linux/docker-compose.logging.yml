@@ -10,7 +10,7 @@ services:
       - "-allowGET=/_ping"
       - "-allowHEAD=/_ping"
       - "-allowGET=/version"
-      - '-allowGET=/v[0-9]+\.[0-9]+/(version|containers/json|containers/[a-f0-9]{64}/(json|logs)|events)'
+      - '-allowGET=(/v[0-9]+\.[0-9]+)?/(version|containers/json.*|containers/[a-f0-9]{64}/(json|logs).*|events.*)'
     expose:
       - "2375"
     volumes:
