@@ -1,0 +1,73 @@
+package com.orchestration.diag;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.sql.Statement;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class LocalCveLookupServiceTest {
+  @TempDir Path temp;
+  private LocalCveLookupService service;
+
+  @BeforeEach void setUp() throws Exception {
+    Path db = temp.resolve("fixture.db");
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + db);
+         Statement sql = connection.createStatement()) {
+      sql.execute("CREATE TABLE cpe_dict(cpe_name_id TEXT, cpe_name TEXT)");
+      sql.execute("CREATE TABLE cve_cpe_criteria(cve_id TEXT, match_criteria_id TEXT, criteria TEXT)");
+      sql.execute("CREATE TABLE cpe_match(match_criteria_id TEXT, criteria TEXT)");
+      sql.execute("INSERT INTO cpe_dict VALUES ('1','cpe:2.3:a:z-f5:nginx:1.18.0:*:*:*:*:*:*:*')");
+      sql.execute("INSERT INTO cpe_dict VALUES ('2','cpe:2.3:a:z-f5:nginx:1.20.0:*:*:*:*:*:*:*')");
+      sql.execute("INSERT INTO cpe_dict VALUES ('3','cpe:2.3:a:z-f5:nginx:1.22.0:*:*:*:*:*:*:*')");
+      sql.execute("INSERT INTO cpe_dict VALUES ('4','cpe:2.3:a:other:nginx:1.18.0:*:*:*:*:*:*:*')");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1000','m1','cpe:2.3:a:z-f5:nginx:1.18.0:*:*:*:*:*:*:*')");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1000','m1b','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*')");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1001','m2','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*')");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1002','m3','cpe:2.3:a:z-f5:nginx:9.0:*:*:*:*:*:*:*')");
+    }
+    service = new LocalCveLookupService(db.toString());
+    service.buildIndex();
+  }
+
+  @Test void exactVersionAndUnboundedWildcardAreReturnedSeparately() {
+    var result = service.lookup(List.of(new LocalCveLookupService.Query("nginx", "1.18.0"))).getFirst();
+    assertNull(result.error());
+    assertTrue(result.ambiguous());
+    assertEquals("z-f5", result.candidates().getFirst().vendor());
+    assertEquals(3, result.candidates().getFirst().popularity());
+    assertEquals(List.of(true, false), result.candidates().getFirst().cves().stream()
+        .map(LocalCveLookupService.CveMatch::versionBounded).toList());
+    assertTrue(result.candidates().getFirst().cves().stream().noneMatch(cve -> cve.cveId().endsWith("1002")));
+  }
+
+  @Test void normalizesCandidateNamesAndReturnsEmptyForNoMatch() {
+    var matched = service.lookup(List.of(new LocalCveLookupService.Query("NGINX 1.18.0", "1.18.0"))).getFirst();
+    assertEquals("z-f5", matched.candidates().getFirst().vendor());
+    var absent = service.lookup(List.of(new LocalCveLookupService.Query("not-a-real-product", "1"))).getFirst();
+    assertTrue(absent.candidates().isEmpty());
+  }
+
+  @Test void malformedAndOversizedInputsReturnSafeErrors() {
+    var blank = service.lookup(List.of(new LocalCveLookupService.Query(" ", "1"))).getFirst();
+    assertNotNull(blank.error());
+    var tooLong = service.lookup(List.of(new LocalCveLookupService.Query("x".repeat(201), "1"))).getFirst();
+    assertNotNull(tooLong.error());
+    var garbage = service.lookup(List.of(new LocalCveLookupService.Query("%_!'; DROP TABLE cpe_dict;--", "1"))).getFirst();
+    assertNull(garbage.error());
+    assertTrue(service.lookup(List.of(new LocalCveLookupService.Query("nginx", "1.18.0"))).getFirst().candidates().size() > 0);
+  }
+
+  @Test void truncatesBatchesAtTwentyFiveItems() {
+    List<LocalCveLookupService.Query> queries = java.util.stream.IntStream.range(0, 26)
+        .mapToObj(i -> new LocalCveLookupService.Query("nginx", "1.18.0")).toList();
+    assertEquals(25, service.lookup(queries).size());
+  }
+}

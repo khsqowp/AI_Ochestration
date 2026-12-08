@@ -12,6 +12,7 @@ import { XssScoutConsoleModal } from '../panels/XssScoutConsoleModal'
 import { NetworkDiagnosticsModal } from '../panels/NetworkDiagnosticsModal'
 import { CvePocModal } from '../panels/CvePocModal'
 import { StackCveModal } from '../panels/StackCveModal'
+import { LocalCveLookupModal } from '../panels/LocalCveLookupModal'
 import { RouteTreeToolPage } from './RouteTreeToolPage'
 import { ROUTE_TREE_TOOLS } from '../route-tree-tools'
 import { CurlCommandModeToggle } from '../context/CurlCommandMode'
@@ -31,6 +32,7 @@ const SPECIAL: Record<string, ComponentType<{ embedded?: boolean }>> = {
   'network-diagnose': NetworkDiagnosticsModal,
   'cve-poc': CvePocModal,
   'stack-cve': StackCveModal,
+  'local-cve-lookup': LocalCveLookupModal,
   'soft-404-analyzer': Soft404AnalyzerModal,
 }
 

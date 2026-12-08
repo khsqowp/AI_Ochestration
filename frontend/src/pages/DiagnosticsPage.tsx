@@ -54,6 +54,9 @@ export function DiagnosticsPage() {
           <Link className="diag-tile" to="/dashboard/diag/stack-cve">
             <Layers size={20}/><span>기술스택 CVE 일괄 조회</span>
           </Link>
+          <Link className="diag-tile" to="/dashboard/diag/local-cve-lookup">
+            <Database size={20}/><span>로컬 CVE DB 조회</span>
+          </Link>
           {ROUTE_TREE_TOOLS.map(({ id, name, icon: Icon }) => <Link className="diag-tile" key={id} to={`/dashboard/diag/${id}`}>
             <Icon size={20}/><span>{name}</span>
           </Link>)}

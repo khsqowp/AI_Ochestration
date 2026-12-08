@@ -1,0 +1,100 @@
+import { useState } from 'react'
+import { Bug, Plus, X } from 'lucide-react'
+import { PanelShell } from '../components/shared'
+import { useModalA11y } from '../hooks/useModalA11y'
+import { Note } from '../payloads/shared'
+
+type Row = { product: string; version: string }
+type Cve = { cveId: string; criteria: string; versionBounded: boolean }
+type Candidate = { vendor: string; product: string; popularity: number; cves: Cve[] }
+type ItemResult = { product: string; version: string; ambiguous: boolean; candidates: Candidate[]; error: string | null }
+const VERSION_TOKEN = /^[0-9][0-9a-zA-Z._-]*$/
+
+function parseLine(line: string): Row {
+  const value = line.trim()
+  const lastSpace = value.lastIndexOf(' ')
+  if (lastSpace > 0 && VERSION_TOKEN.test(value.slice(lastSpace + 1))) {
+    return { product: value.slice(0, lastSpace).trim(), version: value.slice(lastSpace + 1).trim() }
+  }
+  return { product: value, version: '' }
+}
+
+export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
+  const modalRef = useModalA11y(!embedded, onClose ?? (() => {}))
+  const [rows, setRows] = useState<Row[]>([{ product: '', version: '' }])
+  const [results, setResults] = useState<ItemResult[] | null>(null)
+  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [ocrBusy, setOcrBusy] = useState(false)
+  const [ocrError, setOcrError] = useState('')
+
+  const appendRow = () => setRows(current => [...current, { product: '', version: '' }])
+  const updateRow = (index: number, field: keyof Row, value: string) => setRows(current => current.map((row, i) => i === index ? { ...row, [field]: value } : row))
+  const runOcr = async (file?: File) => {
+    if (!file) return
+    setOcrBusy(true); setOcrError('')
+    try {
+      const { createWorker } = await import('tesseract.js')
+      const worker = await createWorker('kor+eng')
+      const { data } = await worker.recognize(file)
+      await worker.terminate()
+      const parsed = data.text.split(/\r?\n/).map(parseLine).filter(row => row.product)
+      if (parsed.length) setRows(current => [...current.filter(row => row.product || row.version), ...parsed])
+    } catch {
+      setOcrError('OCR 처리에 실패했습니다. 이미지를 확인하거나 직접 입력해 주세요.')
+    } finally { setOcrBusy(false) }
+  }
+
+  const convert = async () => {
+    const items = rows.filter(row => row.product.trim() || row.version.trim())
+    if (!items.length) { setError('제품명 또는 버전을 입력해 주세요.'); setResults(null); return }
+    setLoading(true); setError(''); setResults(null); setDismissed(new Set())
+    try {
+      const response = await fetch('/api/diag/local-cve-lookup', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }),
+      })
+      if (!response.ok) throw new Error('조회에 실패했습니다.')
+      setResults(await response.json() as ItemResult[])
+    } catch (reason) { setError(reason instanceof Error ? reason.message : '조회에 실패했습니다.') }
+    finally { setLoading(false) }
+  }
+
+  return <PanelShell embedded={embedded} className="file-explorer tool-modal diag-modal" modalRef={modalRef}>
+    <div className="sheet-header"><div><p className="eyebrow">진단 · 취약점</p><h2><Bug size={18} style={{ verticalAlign: '-3px', marginRight: 6 }}/>로컬 CVE DB 조회</h2></div>{onClose && <button className="sheet-close" onClick={onClose}><X size={18}/></button>}</div>
+    <div className="explorer-preview tool-modal-body"><div className="explorer-preview-body cheatsheet-options-body">
+      <Note>제품명과 버전을 입력해 로컬 NVD/CPE 미러에서 조회합니다. OCR로 여러 줄을 추가할 수 있습니다. 버전 범위 정보가 원본 미러에 없어 정확히 일치하는 버전과 버전 특정이 불가능한 wildcard 결과를 구분합니다. 로컬 DB에는 취약점 제목·설명이 없으므로 CVE 기준 문자열을 표시합니다.</Note>
+      <input type="file" accept="image/*" onChange={event => void runOcr(event.target.files?.[0])} disabled={ocrBusy}/>
+      {ocrBusy && <p className="diag-result-empty">이미지에서 텍스트를 인식하고 있습니다…</p>}
+      {ocrError && <p role="alert" className="network-diagnostics-error">{ocrError}</p>}
+      <div className="local-cve-input-rows">{rows.map((row, index) => <div key={index} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(120px, .45fr) auto', gap: 8, marginBottom: 8 }}>
+        <input className="payload-builder-textarea" aria-label="벤더/제품명" value={row.product} onChange={event => updateRow(index, 'product', event.target.value)} placeholder="벤더/제품명 (예: nginx, f5 nginx)"/>
+        <input className="payload-builder-textarea" aria-label="버전" value={row.version} onChange={event => updateRow(index, 'version', event.target.value)} onBlur={() => { if (index === rows.length - 1 && row.version.trim()) appendRow() }} placeholder="버전"/>
+        <button className="btn" aria-label="행 삭제" disabled={rows.length === 1} onClick={() => setRows(current => current.filter((_, i) => i !== index))}><X size={16}/></button>
+      </div>)}</div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}><button className="btn" onClick={appendRow}><Plus size={16}/> 추가</button><button className="btn btn-primary" onClick={() => void convert()} disabled={loading}>{loading ? '조회 중…' : '변환'}</button></div>
+      {error && <p role="alert" className="network-diagnostics-error">{error}</p>}
+      {results && <div className="stack-cve-results" aria-live="polite">{results.map((result, itemIndex) => <section className="stack-cve-item" key={`${result.product}-${result.version}-${itemIndex}`}>
+        <h3>{result.product} {result.version} <span className="network-diagnostics-result-label">/ 후보 {result.candidates.length}개</span></h3>
+        {result.error && <p role="status" className="network-diagnostics-error">{result.error}</p>}
+        {!result.error && result.candidates.length === 0 && <p className="diag-result-empty">일치하는 제품 후보가 없습니다.</p>}
+        {!result.error && result.candidates.map((candidate, candidateIndex) => {
+          const key = `${itemIndex}:${candidate.vendor}:${candidate.product}`
+          if (!result.ambiguous && candidateIndex > 0) return null
+          if (dismissed.has(key)) return null
+          return <section className="stack-cve-item" key={key}>
+            <div className="sheet-header"><h3>해석: {candidate.vendor} {candidate.product} <span className="network-diagnostics-result-label">/ CVE {candidate.cves.length}건</span></h3>{result.ambiguous && <button className="sheet-close" aria-label="후보 닫기" onClick={() => setDismissed(current => new Set(current).add(key))}><X size={16}/></button>}</div>
+            {candidate.cves.length === 0 ? <p className="diag-result-empty">해당 버전에서 일치하는 CVE 기준이 없습니다.</p> : <table className="stack-cve-table">
+              <thead><tr><th>CVE</th><th>취약점명</th><th>취약점 설명</th></tr></thead>
+              <tbody>{candidate.cves.map((cve, index) => <tr key={`${cve.cveId}-${index}`}>
+                <td><a href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve.cveId)}`} target="_blank" rel="noreferrer">{cve.cveId}</a></td>
+                <td>{cve.versionBounded ? '정확한 버전 일치' : '버전 특정 불가 — 포함 가능'}</td>
+                <td><code>{cve.criteria}</code></td>
+              </tr>)}</tbody>
+            </table>}
+          </section>
+        })}
+      </section>)}</div>}
+    </div></div>
+  </PanelShell>
+}

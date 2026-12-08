@@ -1,3 +1,12 @@
+## 2026-12-08 (Codex, 로컬 CVE DB 조회)
+**완료: 로컬 NVD/CPE DB 조회 진단 기능 구현** — 시작 시점 HEAD `3beb3b96aaaf2042da401aeea08835f9db0a039d`.
+- 시작 전 clean `main`; 사용자 보고와 현재 diff로 `pom.xml`, `SecurityConfig.java`, `application.yml` 세 변경을 확인했다.
+- 범위: SQLite read-only API/fixture 테스트, React 패널과 진단 타일, 업데이트 로그. 기존 StackCve는 수정하지 않으며 운영 서버·배포는 범위 밖.
+- 백엔드: read-only SQLite JDBC, startup CPE index, exact/wildcard CVE 결과 구분, 인증 POST endpoint, 요청 검증과 25건/후보별 200건 cap, fixture 테스트 4건 추가.
+- 프론트엔드: 반복 입력, OCR, 버전 blur 자동 행 추가와 명시적 추가 버튼, 결과 후보별 닫기, 진단 타일 및 2026-12-08 업데이트 기록. `stack-cve`는 수정하지 않았다.
+- 검증: JDK 21로 전체 Maven 409건 통과(실패/오류/건너뜀 0), `npm run build` 성공, `git diff --check` 통과. 브라우저 시각 검증은 하지 않았다.
+- 로컬 DB read-only count: `cpe_dict` 1,890,627행, `cve_cpe_criteria` 3,315,334행. 전달된 스키마와 다른 점은 발견하지 않았다. 배포/서버 설정은 하지 않았다.
+
 ## 2026-12-04 (Antigravity, Burp History 뷰어 프론트엔드 리뷰 수정)
 **완료: `burp-history-viewer.html` 코드 리뷰 발견 사항 10건(#1, #2, #3, #5, #6, #7, #8, #9, #15, #16)을 수정했다** — 시작 시점 HEAD `d1401e3`.
 - 대상 파일은 `frontend/public/diagnostics-fixtures/burp-history-viewer/burp-history-viewer.html` 단일 파일이며 `backend/`는 건드리지 않았다(다른 에이전트 동시 작업 중).
