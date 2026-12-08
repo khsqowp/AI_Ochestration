@@ -6,15 +6,23 @@ import java.nio.charset.StandardCharsets;
 import java.nio.*;
 import java.nio.charset.*;
 import java.nio.file.*;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.*;
 import java.util.HexFormat;
 import java.util.Base64;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 
 @Service
 class BurpHistoryBodyStore {
   static final int TEXT_LIMIT = 100_000;
   static final long MAX_STORED_BODY_BYTES = 10L * 1024 * 1024;
+  // Files.createTempFile() always forces mode 0600 regardless of umask — if the app's
+  // container uid ever changes, those files become unreadable by the new uid. Force
+  // a fixed, wider mode on every stored body so a uid change can't repeat this outage.
+  private static final Set<PosixFilePermission> STORED_FILE_PERMS =
+      PosixFilePermissions.fromString("rw-r--r--");
   private final Path root;
   BurpHistoryBodyStore(FileProperties files) {
     root = Path.of(files.originalsPath()).toAbsolutePath().normalize().resolve("burp-history-bodies");
@@ -90,8 +98,10 @@ class BurpHistoryBodyStore {
         if (size <= MAX_STORED_BODY_BYTES) {
           Path target = root.resolve(hash.substring(0, 2)).resolve(hash);
           Files.createDirectories(target.getParent());
-          try { Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE); }
-          catch (FileAlreadyExistsException duplicate) { Files.deleteIfExists(temp); }
+          try {
+            Files.setPosixFilePermissions(temp, STORED_FILE_PERMS);
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+          } catch (FileAlreadyExistsException duplicate) { Files.deleteIfExists(temp); }
         } else Files.deleteIfExists(temp);
         return new Body(hash, size, binary ? "" : text.toString());
       } catch (IllegalArgumentException invalidBase64) { close(); Files.deleteIfExists(temp); return null; }
