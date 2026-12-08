@@ -8,6 +8,12 @@ export type UpdateGroup = {
 // Public-facing product updates, kept separate from private task execution history.
 export const updates: UpdateGroup[] = [
   {
+    date: '2026-12-08',
+    items: [
+      '진단 도구에 "기술스택 CVE 일괄 조회" 추가 -- Wappalyzer 등에서 확인한 기술스택명+버전을 줄바꿈으로 입력하거나 스크린샷을 올려 OCR로 텍스트를 뽑아낸 뒤, 변환을 누르면 항목별로 CVE 목록을 표로 보여줌',
+    ],
+  },
+  {
     date: '2026-12-07',
     items: [
       '진단 도구에 "이미지 ↔ 코드 변환기" 추가 -- 이미지를 Base64/Hex/Ascii85/URL 인코딩, C/Python/JS 바이트 배열, XBM/XPM으로 변환하거나 반대로 복원. 파일 업로드 취약점 검증용 마커 이미지 생성 기능 포함',

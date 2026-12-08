@@ -61,6 +61,7 @@ class SecurityConfig {
         .requestMatchers("/api/diag/js-parser").authenticated()
         .requestMatchers("/api/diag/network-diagnose", "/api/diag/network-diagnose/**").authenticated()
         .requestMatchers("/api/diag/cve-poc").authenticated()
+        .requestMatchers("/api/diag/stack-cve").authenticated()
 
         // 파일 아카이브 — read is USER+ADMIN, maintenance/dedup mutation is ADMIN-only
         .requestMatchers(HttpMethod.GET, "/api/archive/files", "/api/archive/content", "/api/archive/search", "/api/archive/graph").authenticated()
