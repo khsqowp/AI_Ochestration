@@ -100,6 +100,20 @@ class LocalCveLookupServiceTest {
     assertEquals(List.of(), match.references());
   }
 
+  @Test void nonNpmEcosystemDuplicatesAreExcludedFromOsvMatchesAndPopularity() throws Exception {
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db")); Statement sql = connection.createStatement()) {
+      sql.execute("INSERT INTO osv_affected VALUES ('ROOT-APP-NPM-GHSA-lodash','Root:npm','lodash','1.0.0','2.0.0',NULL)");
+      sql.execute("INSERT INTO osv_affected VALUES ('ECHO-dup-lodash','Echo:npm','lodash','1.0.0','2.0.0',NULL)");
+    }
+    service = new LocalCveLookupService(temp.resolve("fixture.db").toString(), dismissals);
+    service.buildIndex();
+    var result = service.lookup(List.of(new LocalCveLookupService.Query("lodash", "1.5.0"))).getFirst();
+    var candidate = result.candidates().stream().filter(c -> c.vendor().equals("npm") && c.product().equals("lodash")).findFirst().orElseThrow();
+    assertEquals(1, candidate.popularity());
+    assertEquals(1, candidate.cves().size());
+    assertEquals("GHSA-lodash", candidate.cves().getFirst().cveId());
+  }
+
   @Test void excludesOsvVersionsOutsideFixedRangeAndFallsBackToRawId() {
     var outside = service.lookup(List.of(new LocalCveLookupService.Query("lodash", "2.0.0"))).getFirst();
     var lodash = outside.candidates().stream().filter(c -> c.vendor().equals("npm")).findFirst().orElseThrow();

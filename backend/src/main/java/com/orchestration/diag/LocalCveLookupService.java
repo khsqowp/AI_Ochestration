@@ -61,7 +61,7 @@ class LocalCveLookupService {
         }
       });
       try (PreparedStatement osvStatement = connection.prepareStatement(
-          "SELECT package_name, COUNT(DISTINCT osv_id) FROM osv_affected GROUP BY package_name");
+          "SELECT package_name, COUNT(DISTINCT osv_id) FROM osv_affected WHERE ecosystem = 'npm' GROUP BY package_name");
            ResultSet osvRows = osvStatement.executeQuery()) {
         while (osvRows.next()) {
           String packageName = osvRows.getString(1);
@@ -169,7 +169,7 @@ class LocalCveLookupService {
   private List<CveMatch> findOsvCves(Connection connection, Candidate candidate, String version) throws SQLException {
     Map<String, String> matches = new LinkedHashMap<>();
     try (PreparedStatement statement = connection.prepareStatement(
-        "SELECT osv_id, introduced, fixed, last_affected FROM osv_affected WHERE package_name = ? ORDER BY osv_id LIMIT " + MAX_CRITERIA_ROWS)) {
+        "SELECT osv_id, introduced, fixed, last_affected FROM osv_affected WHERE package_name = ? AND ecosystem = 'npm' ORDER BY osv_id LIMIT " + MAX_CRITERIA_ROWS)) {
       statement.setString(1, candidate.product);
       try (ResultSet rows = statement.executeQuery()) {
         while (rows.next()) {
