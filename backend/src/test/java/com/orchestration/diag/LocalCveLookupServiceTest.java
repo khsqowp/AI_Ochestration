@@ -35,6 +35,7 @@ class LocalCveLookupServiceTest {
       sql.execute("CREATE TABLE cpe_dict(cpe_name_id TEXT, cpe_name TEXT)");
       sql.execute("CREATE TABLE cve_cpe_criteria(cve_id TEXT, match_criteria_id TEXT, criteria TEXT, vulnerable INTEGER, version_start_including TEXT, version_start_excluding TEXT, version_end_including TEXT, version_end_excluding TEXT)");
       sql.execute("CREATE TABLE cpe_match(match_criteria_id TEXT, criteria TEXT)");
+      sql.execute("CREATE TABLE osv_affected(osv_id TEXT, ecosystem TEXT, package_name TEXT, introduced TEXT, fixed TEXT, last_affected TEXT)");
       sql.execute("INSERT INTO cpe_dict VALUES ('1','cpe:2.3:a:z-f5:nginx:1.18.0:*:*:*:*:*:*:*')");
       sql.execute("INSERT INTO cpe_dict VALUES ('2','cpe:2.3:a:z-f5:nginx:1.20.0:*:*:*:*:*:*:*')");
       sql.execute("INSERT INTO cpe_dict VALUES ('3','cpe:2.3:a:z-f5:nginx:1.22.0:*:*:*:*:*:*:*')");
@@ -43,6 +44,8 @@ class LocalCveLookupServiceTest {
       sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1000','m1b','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*',1,NULL,NULL,NULL,NULL)");
       sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1001','m2','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*',1,NULL,NULL,NULL,NULL),('CVE-2024-1003','m4','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*',1,'1.0.0',NULL,'4.17.21',NULL),('CVE-2024-1004','m5','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*',1,'1.0.0',NULL,'1.17.9',NULL)");
       sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1002','m3','cpe:2.3:a:z-f5:nginx:9.0:*:*:*:*:*:*:*',1,NULL,NULL,NULL,NULL)");
+      sql.execute("INSERT INTO osv_affected VALUES ('GHSA-lodash','npm','lodash','1.0.0','2.0.0',NULL)");
+      sql.execute("INSERT INTO osv_affected VALUES ('GHSA-vue','npm','vue','3.0.0',NULL,'3.4.21')");
     }
     dismissals = mock(LocalCveDismissalService.class);
     when(dismissals.countsFor(org.mockito.ArgumentMatchers.anyString())).thenReturn(java.util.Map.of());
@@ -79,6 +82,55 @@ class LocalCveLookupServiceTest {
     assertTrue(compareVersions("4.17", "4.17.1") < 0);
     assertEquals(0, compareVersions("1.2.0", "1.2.0"));
     assertTrue(compareVersions("7.x-1.0", "7.x-1.1") < 0);
+  }
+
+  @Test void findsOsvPackageRangesAndResolvesCveAliases() throws Exception {
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db")); Statement sql = connection.createStatement()) {
+      sql.execute("CREATE TABLE links(source TEXT, record_id TEXT, alias TEXT)");
+      sql.execute("INSERT INTO links VALUES ('osv','GHSA-lodash','CVE-2025-1234')");
+    }
+    var result = service.lookup(List.of(new LocalCveLookupService.Query("lodash", "1.5.0"))).getFirst();
+    var candidate = result.candidates().stream().filter(c -> c.vendor().equals("npm") && c.product().equals("lodash")).findFirst().orElseThrow();
+    var match = candidate.cves().getFirst();
+    assertEquals("CVE-2025-1234", match.cveId());
+    assertEquals(">=1.0.0, <2.0.0", match.rangeEvidence());
+    assertEquals("osv:lodash", match.criteria());
+    assertTrue(match.versionBounded());
+    assertNull(match.description());
+    assertEquals(List.of(), match.references());
+  }
+
+  @Test void excludesOsvVersionsOutsideFixedRangeAndFallsBackToRawId() {
+    var outside = service.lookup(List.of(new LocalCveLookupService.Query("lodash", "2.0.0"))).getFirst();
+    var lodash = outside.candidates().stream().filter(c -> c.vendor().equals("npm")).findFirst().orElseThrow();
+    assertTrue(lodash.cves().isEmpty());
+    var inside = service.lookup(List.of(new LocalCveLookupService.Query("lodash", "1.5.0"))).getFirst();
+    assertEquals("GHSA-lodash", inside.candidates().stream().filter(c -> c.vendor().equals("npm")).findFirst().orElseThrow().cves().getFirst().cveId());
+  }
+
+  @Test void vueJsInputFindsNpmVueAndLastAffectedIsInclusive() {
+    var atBound = service.lookup(List.of(new LocalCveLookupService.Query("Vue.js", "3.4.21"))).getFirst();
+    var candidate = atBound.candidates().stream().filter(c -> c.vendor().equals("npm") && c.product().equals("vue")).findFirst().orElseThrow();
+    assertEquals("GHSA-vue", candidate.cves().getFirst().cveId());
+    assertEquals(">=3.0.0, <=3.4.21", candidate.cves().getFirst().rangeEvidence());
+    var above = service.lookup(List.of(new LocalCveLookupService.Query("Vue.js", "3.4.22"))).getFirst();
+    var vue = above.candidates().stream().filter(c -> c.vendor().equals("npm")).findFirst().orElseThrow();
+    assertTrue(vue.cves().isEmpty());
+  }
+
+  @Test void missingOsvTableKeepsCpeIndexUsable() throws Exception {
+    Path db = temp.resolve("cpe-only.db");
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + db); Statement sql = connection.createStatement()) {
+      sql.execute("CREATE TABLE cpe_dict(cpe_name_id TEXT, cpe_name TEXT)");
+      sql.execute("INSERT INTO cpe_dict VALUES ('1','cpe:2.3:a:vendor:widget:1.0:*:*:*:*:*:*:*')");
+      sql.execute("CREATE TABLE cve_cpe_criteria(cve_id TEXT, criteria TEXT, vulnerable INTEGER, version_start_including TEXT, version_start_excluding TEXT, version_end_including TEXT, version_end_excluding TEXT)");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-2000','cpe:2.3:a:vendor:widget:1.0:*:*:*:*:*:*:*',1,NULL,NULL,NULL,NULL)");
+    }
+    service = new LocalCveLookupService(db.toString(), dismissals);
+    service.buildIndex();
+    var result = service.lookup(List.of(new LocalCveLookupService.Query("widget", "1.0"))).getFirst();
+    assertNull(result.error());
+    assertEquals("CVE-2024-2000", result.candidates().getFirst().cves().getFirst().cveId());
   }
 
   @Test void returnsDetailsAndReferencesWhenPresentAndKeepsNullsWhenNoDetailRowExists() throws Exception {

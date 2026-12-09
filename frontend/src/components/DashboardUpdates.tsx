@@ -14,6 +14,7 @@ export const updates: UpdateGroup[] = [
       '"기술스택 CVE 일괄 조회"·"로컬 CVE DB 조회"에 Wappalyzer 팝업 복사-붙여넣기 지원 추가 -- 이름/버전 줄이 분리돼 있어도 자동 인식, 이미지 Ctrl+V 붙여넣기로도 OCR 실행 가능',
       '로컬 CVE DB 조회에서 미러에 데이터가 있는 경우 취약점 설명·CVSS 심각도와 알려진 외부 참고 출처 표시',
       '로컬 CVE DB 조회가 wildcard 항목의 실제 버전 범위를 판정하고 포함 근거를 표시',
+      '로컬 CVE 조회가 NVD CPE 사전에 항목이 없는 Vue.js 등 npm 프런트엔드 라이브러리도 OSV 패키지 취약점 데이터로 조회',
     ],
   },
   {

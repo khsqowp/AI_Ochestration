@@ -54,12 +54,25 @@ class LocalCveLookupService {
       }
       Map<String, List<Candidate>> built = new HashMap<>();
       counts.forEach((pair, count) -> {
-        Candidate candidate = new Candidate(pair.vendor, pair.product, count);
+        Candidate candidate = new Candidate(pair.vendor, pair.product, count, false);
         for (String key : List.of(norm(pair.product), tight(pair.product),
             norm(pair.vendor) + " " + norm(pair.product), tight(pair.vendor + pair.product))) {
           if (!key.isBlank()) built.computeIfAbsent(key, ignored -> new ArrayList<>()).add(candidate);
         }
       });
+      try (PreparedStatement osvStatement = connection.prepareStatement(
+          "SELECT package_name, COUNT(DISTINCT osv_id) FROM osv_affected GROUP BY package_name");
+           ResultSet osvRows = osvStatement.executeQuery()) {
+        while (osvRows.next()) {
+          String packageName = osvRows.getString(1);
+          Candidate candidate = new Candidate("npm", packageName, osvRows.getInt(2), true);
+          for (String key : List.of(norm(packageName), tight(packageName), tight(packageName) + "js")) {
+            if (!key.isBlank()) built.computeIfAbsent(key, ignored -> new ArrayList<>()).add(candidate);
+          }
+        }
+      } catch (SQLException exception) {
+        if (!isMissingTable(exception, "osv_affected")) throw exception;
+      }
       built.replaceAll((key, candidates) -> candidates.stream().distinct()
           .sorted(Comparator.comparingInt(Candidate::popularity).reversed()
               .thenComparing(Candidate::vendor).thenComparing(Candidate::product)).toList());
@@ -92,7 +105,7 @@ class LocalCveLookupService {
       List<CandidateResult> results = new ArrayList<>();
       for (Candidate candidate : candidates) {
         results.add(new CandidateResult(candidate.vendor, candidate.product, candidate.popularity,
-            findCves(connection, candidate, query.version())));
+            candidate.osv ? findOsvCves(connection, candidate, query.version()) : findCves(connection, candidate, query.version())));
       }
       Map<String, Integer> counts = dismissals.countsFor(norm(query.product()));
       results.sort(Comparator.comparingInt(candidate -> counts.getOrDefault(
@@ -151,6 +164,43 @@ class LocalCveLookupService {
     }
     return matches.values().stream().map(cve -> new CveMatch(cve.cveId(), cve.criteria(), cve.versionBounded(), cve.rangeEvidence(),
         cve.description(), cve.cvssScore(), cve.cvssVector(), cve.cvssSeverity(), references.getOrDefault(cve.cveId(), List.of()))).toList();
+  }
+
+  private List<CveMatch> findOsvCves(Connection connection, Candidate candidate, String version) throws SQLException {
+    Map<String, String> matches = new LinkedHashMap<>();
+    try (PreparedStatement statement = connection.prepareStatement(
+        "SELECT osv_id, introduced, fixed, last_affected FROM osv_affected WHERE package_name = ? ORDER BY osv_id LIMIT " + MAX_CRITERIA_ROWS)) {
+      statement.setString(1, candidate.product);
+      try (ResultSet rows = statement.executeQuery()) {
+        while (rows.next()) {
+          String osvId = rows.getString(1), introduced = rows.getString(2), fixed = rows.getString(3), lastAffected = rows.getString(4);
+          if (introduced == null || compareVersions(version, introduced) < 0
+              || (fixed != null && compareVersions(version, fixed) >= 0)
+              || (lastAffected != null && compareVersions(version, lastAffected) > 0)) continue;
+          List<String> bounds = new ArrayList<>();
+          bounds.add(">=" + introduced);
+          if (fixed != null) bounds.add("<" + fixed);
+          else if (lastAffected != null) bounds.add("<=" + lastAffected);
+          matches.putIfAbsent(osvId, String.join(", ", bounds));
+          if (matches.size() >= MAX_CVES) break;
+        }
+      }
+    }
+    if (matches.isEmpty()) return List.of();
+    String placeholders = String.join(",", java.util.Collections.nCopies(matches.size(), "?"));
+    Map<String, String> cveIds = new HashMap<>();
+    try (PreparedStatement statement = connection.prepareStatement(
+        "SELECT record_id, alias FROM links WHERE source = 'osv' AND record_id IN (" + placeholders + ") AND alias LIKE 'CVE-%' ORDER BY record_id, alias")) {
+      int parameter = 1;
+      for (String osvId : matches.keySet()) statement.setString(parameter++, osvId);
+      try (ResultSet rows = statement.executeQuery()) {
+        while (rows.next()) cveIds.putIfAbsent(rows.getString(1), rows.getString(2));
+      }
+    } catch (SQLException exception) {
+      if (!isMissingTable(exception, "links")) throw exception;
+    }
+    return matches.entrySet().stream().map(entry -> new CveMatch(cveIds.getOrDefault(entry.getKey(), entry.getKey()),
+        "osv:" + candidate.product, true, entry.getValue(), null, null, null, null, List.of())).toList();
   }
 
   private static void readCves(Connection connection, String sql, String prefix, String version,
@@ -234,5 +284,5 @@ class LocalCveLookupService {
     }
   }
   private record Pair(String vendor, String product) {}
-  private record Candidate(String vendor, String product, int popularity) {}
+  private record Candidate(String vendor, String product, int popularity, boolean osv) {}
 }
