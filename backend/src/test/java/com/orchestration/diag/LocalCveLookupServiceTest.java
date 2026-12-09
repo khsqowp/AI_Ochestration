@@ -71,11 +71,13 @@ class LocalCveLookupServiceTest {
     var detailed = cves.stream().filter(cve -> cve.cveId().equals("CVE-2024-1000")).findFirst().orElseThrow();
     assertEquals("Remote code execution", detailed.description());
     assertEquals(9.3, detailed.cvssScore());
+    assertEquals("CVSS:3.1/example", detailed.cvssVector());
     assertEquals("CRITICAL", detailed.cvssSeverity());
     assertEquals(List.of("exploitdb", "github-advisory"), detailed.references());
     var noDetail = cves.stream().filter(cve -> cve.cveId().equals("CVE-2024-1001")).findFirst().orElseThrow();
     assertNull(noDetail.description());
     assertNull(noDetail.cvssScore());
+    assertNull(noDetail.cvssVector());
     assertNull(noDetail.cvssSeverity());
     assertEquals(List.of(), noDetail.references());
   }

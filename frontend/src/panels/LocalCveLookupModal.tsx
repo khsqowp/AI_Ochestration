@@ -6,7 +6,7 @@ import { Note } from '../payloads/shared'
 import { parseTechStackText } from '../parseTechStack'
 
 type Row = { product: string; version: string }
-type Cve = { cveId: string; criteria: string; versionBounded: boolean; description?: string | null; cvssScore?: number | null; cvssSeverity?: string | null; references?: string[] }
+type Cve = { cveId: string; criteria: string; versionBounded: boolean; description?: string | null; cvssScore?: number | null; cvssVector?: string | null; cvssSeverity?: string | null; references?: string[] }
 type Candidate = { vendor: string; product: string; popularity: number; cves: Cve[] }
 type ItemResult = { product: string; version: string; ambiguous: boolean; candidates: Candidate[]; error: string | null }
 
@@ -94,7 +94,7 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
             {candidate.cves.length === 0 ? <p className="diag-result-empty">해당 버전에서 일치하는 CVE 기준이 없습니다.</p> : <table className="stack-cve-table">
               <thead><tr><th>CVE</th><th>취약점명</th><th>취약점 설명</th></tr></thead>
               <tbody>{candidate.cves.map((cve, index) => <tr key={`${cve.cveId}-${index}`}>
-                <td><a href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve.cveId)}`} target="_blank" rel="noreferrer">{cve.cveId}</a>{cve.cvssSeverity && <div><span className={`diag-chip diag-chip-severity-${cve.cvssSeverity.toLowerCase()}`}>{cve.cvssScore != null ? `${cve.cvssScore} ` : ''}{cve.cvssSeverity.toUpperCase()}</span></div>}</td>
+                <td><a href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve.cveId)}`} target="_blank" rel="noreferrer">{cve.cveId}</a>{cve.cvssSeverity && <div><span className={`diag-chip diag-chip-severity-${cve.cvssSeverity.toLowerCase()}`} title={cve.cvssVector ?? undefined}>{cve.cvssScore != null ? `${cve.cvssScore} ` : ''}{cve.cvssSeverity.toUpperCase()}</span></div>}</td>
                 <td>{cve.versionBounded ? '정확한 버전 일치' : '버전 특정 불가 — 포함 가능'}</td>
                 <td>{cve.description ? <>{cve.description}<details><summary className="network-diagnostics-result-label">CPE 기준 보기</summary><code>{cve.criteria}</code></details></> : <code>{cve.criteria}</code>}{cve.references?.length ? <div className="network-diagnostics-result-label">참고 출처: {cve.references.join(', ')}</div> : null}</td>
               </tr>)}</tbody>

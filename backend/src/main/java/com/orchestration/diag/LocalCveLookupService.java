@@ -150,7 +150,7 @@ class LocalCveLookupService {
       if (!isMissingTable(exception, "links")) throw exception;
     }
     return matches.values().stream().map(cve -> new CveMatch(cve.cveId(), cve.criteria(), cve.versionBounded(),
-        cve.description(), cve.cvssScore(), cve.cvssSeverity(), references.getOrDefault(cve.cveId(), List.of()))).toList();
+        cve.description(), cve.cvssScore(), cve.cvssVector(), cve.cvssSeverity(), references.getOrDefault(cve.cveId(), List.of()))).toList();
   }
 
   private static void readCves(Connection connection, String sql, String prefix, String version,
@@ -169,7 +169,7 @@ class LocalCveLookupService {
           if (previous == null || (!previous.versionBounded() && bounded)) {
             matches.put(cveId, new CveMatch(cveId, criteria, bounded,
                 details ? rows.getString(3) : null, details && rows.getObject(4) != null ? rows.getDouble(4) : null,
-                details ? rows.getString(6) : null, List.of()));
+                details ? rows.getString(5) : null, details ? rows.getString(6) : null, List.of()));
           }
           if (matches.size() >= MAX_CVES) break;
         }
@@ -193,7 +193,7 @@ class LocalCveLookupService {
 
   record Query(String product, String version) {}
   record CveMatch(String cveId, String criteria, boolean versionBounded, String description, Double cvssScore,
-      String cvssSeverity, List<String> references) {
+      String cvssVector, String cvssSeverity, List<String> references) {
     CveMatch { references = List.copyOf(references == null ? List.of() : references); }
   }
   record CandidateResult(String vendor, String product, int popularity, List<CveMatch> cves) {}
