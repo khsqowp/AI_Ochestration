@@ -1,30 +1,15 @@
-import { useState } from 'react'
+import { useState, type ClipboardEvent } from 'react'
 import { Bug, X } from 'lucide-react'
 import { PanelShell } from '../components/shared'
 import { useModalA11y } from '../hooks/useModalA11y'
 import { Note } from '../payloads/shared'
+import { parseTechStackText } from '../parseTechStack'
 
 type StackResult = {
   product: string
   version: string
   vulnerabilities: { cveId: string; title: string; description: string }[]
   error: string | null
-}
-
-type ParsedLine = { product: string; version: string } | null
-
-// "Nginx 1.18.0" 같은 한 줄에서 마지막 토큰을 버전으로 본다 — 이름에 공백이 있어도 된다.
-const VERSION_TOKEN = /^[0-9][0-9a-zA-Z._-]*$/
-
-function parseLine(line: string): ParsedLine {
-  const trimmed = line.trim()
-  if (!trimmed) return null
-  const lastSpace = trimmed.lastIndexOf(' ')
-  if (lastSpace <= 0) return null
-  const product = trimmed.slice(0, lastSpace).trim()
-  const version = trimmed.slice(lastSpace + 1).trim()
-  if (!product || !VERSION_TOKEN.test(version)) return null
-  return { product, version }
 }
 
 export function StackCveModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
@@ -51,13 +36,21 @@ export function StackCveModal({ onClose, embedded }: { onClose?: () => void; emb
     } finally { setOcrBusy(false) }
   }
 
+  const pasteImage = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const item = Array.from(event.clipboardData.items).find(i => i.type.startsWith('image/'))
+    if (!item) return
+    const file = item.getAsFile()
+    if (!file) return
+    event.preventDefault()
+    void runOcr(file)
+  }
+
   const convert = async () => {
-    const lines = text.split('\n')
-    const parsed = lines.map(parseLine)
-    const skipped = lines.filter((line, index) => line.trim() && !parsed[index])
-    const items = parsed.filter((item): item is NonNullable<ParsedLine> => item != null)
-    setSkippedLines(skipped)
-    if (!items.length) { setResults(null); setError('유효한 "이름 버전" 줄이 없습니다.'); return }
+    const parsed = parseTechStackText(text)
+    const items = parsed.filter(p => p.version)
+    const noVersion = parsed.filter(p => !p.version).map(p => p.product)
+    setSkippedLines(noVersion)
+    if (!items.length) { setResults(null); setError('유효한 "이름 버전" 항목이 없습니다.'); return }
     setLoading(true); setError(''); setResults(null)
     try {
       const response = await fetch('/api/diag/stack-cve', {
@@ -73,15 +66,15 @@ export function StackCveModal({ onClose, embedded }: { onClose?: () => void; emb
   return <PanelShell embedded={embedded} className="file-explorer tool-modal diag-modal" modalRef={modalRef}>
     <div className="sheet-header"><div><p className="eyebrow">진단 · 취약점</p><h2><Bug size={18} style={{ verticalAlign: '-3px', marginRight: 6 }}/>기술스택 CVE 일괄 조회</h2></div>{onClose && <button className="sheet-close" onClick={onClose}><X size={18}/></button>}</div>
     <div className="explorer-preview tool-modal-body"><div className="explorer-preview-body cheatsheet-options-body">
-      <Note>Wappalyzer 등에서 본 기술스택명+버전을 줄바꿈으로 입력(예: nginx 1.18.0)하거나, 스크린샷을 올리면 OCR로 텍스트를 뽑아 아래에 채웁니다 — 결과는 직접 수정 가능합니다. 각 줄을 Vulners 취약점 DB로 조회해 CVE 표를 보여줍니다(최대 25줄, 로컬 DB 없이 실시간 조회).</Note>
+      <Note>Wappalyzer 등에서 본 기술스택명+버전을 줄바꿈으로 입력(예: nginx 1.18.0)하거나, Wappalyzer 팝업을 그대로 복사해 붙여넣거나(이름/버전 줄이 분리돼 있어도 인식), 스크린샷을 파일로 올리거나 이미지를 바로 붙여넣으면(Ctrl+V) OCR로 텍스트를 뽑아 아래에 채웁니다 — 결과는 직접 수정 가능합니다. 각 항목을 Vulners 취약점 DB로 조회해 CVE 표를 보여줍니다(최대 25줄, 로컬 DB 없이 실시간 조회).</Note>
       <input type="file" accept="image/*" onChange={event => void runOcr(event.target.files?.[0])} disabled={ocrBusy}/>
       {ocrBusy && <p className="diag-result-empty">이미지에서 텍스트를 인식하고 있습니다…</p>}
       {ocrError && <p role="alert" className="network-diagnostics-error">{ocrError}</p>}
-      <textarea className="payload-builder-textarea" rows={8} value={text} onChange={event => setText(event.target.value)}
+      <textarea className="payload-builder-textarea" rows={8} value={text} onChange={event => setText(event.target.value)} onPaste={pasteImage}
         placeholder={'nginx 1.18.0\napache tomcat 9.0.1\njquery 3.3.1'}/>
       <button className="btn btn-primary" onClick={() => void convert()} disabled={loading || !text.trim()}>{loading ? '조회 중…' : '변환'}</button>
       {error && <p role="alert" className="network-diagnostics-error">{error}</p>}
-      {skippedLines.length > 0 && <p className="network-diagnostics-result-label">무시된 줄({skippedLines.length}개, "이름 버전" 형식이 아님): {skippedLines.join(', ')}</p>}
+      {skippedLines.length > 0 && <p className="network-diagnostics-result-label">버전 미확인({skippedLines.length}개, 직접 입력 후 다시 변환해 주세요): {skippedLines.join(', ')}</p>}
       {results && <div className="stack-cve-results" aria-live="polite">
         {results.map((result, index) => <section className="stack-cve-item" key={`${result.product}-${result.version}-${index}`}>
           <h3>{result.product} {result.version} <span className="network-diagnostics-result-label">/ CVE {result.vulnerabilities.length}건</span></h3>

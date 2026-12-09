@@ -8,6 +8,12 @@ export type UpdateGroup = {
 // Public-facing product updates, kept separate from private task execution history.
 export const updates: UpdateGroup[] = [
   {
+    date: '2026-12-09',
+    items: [
+      '"기술스택 CVE 일괄 조회"·"로컬 CVE DB 조회"에 Wappalyzer 팝업 복사-붙여넣기 지원 추가 -- 이름/버전 줄이 분리돼 있어도 자동 인식, 이미지 Ctrl+V 붙여넣기로도 OCR 실행 가능',
+    ],
+  },
+  {
     date: '2026-12-08',
     items: [
       '진단 도구에 로컬 CVE DB 조회 추가 — 제품명·버전별 CPE 기준과 버전 특정 가능 여부를 확인',

@@ -1,23 +1,14 @@
-import { useState } from 'react'
+import { useState, type ClipboardEvent } from 'react'
 import { Bug, Plus, X } from 'lucide-react'
 import { PanelShell } from '../components/shared'
 import { useModalA11y } from '../hooks/useModalA11y'
 import { Note } from '../payloads/shared'
+import { parseTechStackText } from '../parseTechStack'
 
 type Row = { product: string; version: string }
 type Cve = { cveId: string; criteria: string; versionBounded: boolean }
 type Candidate = { vendor: string; product: string; popularity: number; cves: Cve[] }
 type ItemResult = { product: string; version: string; ambiguous: boolean; candidates: Candidate[]; error: string | null }
-const VERSION_TOKEN = /^[0-9][0-9a-zA-Z._-]*$/
-
-function parseLine(line: string): Row {
-  const value = line.trim()
-  const lastSpace = value.lastIndexOf(' ')
-  if (lastSpace > 0 && VERSION_TOKEN.test(value.slice(lastSpace + 1))) {
-    return { product: value.slice(0, lastSpace).trim(), version: value.slice(lastSpace + 1).trim() }
-  }
-  return { product: value, version: '' }
-}
 
 export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
   const modalRef = useModalA11y(!embedded, onClose ?? (() => {}))
@@ -39,11 +30,27 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
       const worker = await createWorker('kor+eng')
       const { data } = await worker.recognize(file)
       await worker.terminate()
-      const parsed = data.text.split(/\r?\n/).map(parseLine).filter(row => row.product)
+      const parsed = parseTechStackText(data.text).filter(row => row.product)
       if (parsed.length) setRows(current => [...current.filter(row => row.product || row.version), ...parsed])
     } catch {
       setOcrError('OCR 처리에 실패했습니다. 이미지를 확인하거나 직접 입력해 주세요.')
     } finally { setOcrBusy(false) }
+  }
+
+  const pasteRow = (event: ClipboardEvent<HTMLInputElement>) => {
+    const image = Array.from(event.clipboardData.items).find(i => i.type.startsWith('image/'))
+    if (image) {
+      const file = image.getAsFile()
+      if (file) { event.preventDefault(); void runOcr(file) }
+      return
+    }
+    const text = event.clipboardData.getData('text')
+    const lineCount = text.split(/\r?\n/).filter(line => line.trim()).length
+    if (lineCount < 2) return
+    const parsed = parseTechStackText(text).filter(row => row.product)
+    if (!parsed.length) return
+    event.preventDefault()
+    setRows(current => [...current.filter(row => row.product || row.version), ...parsed])
   }
 
   const convert = async () => {
@@ -63,13 +70,13 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
   return <PanelShell embedded={embedded} className="file-explorer tool-modal diag-modal" modalRef={modalRef}>
     <div className="sheet-header"><div><p className="eyebrow">진단 · 취약점</p><h2><Bug size={18} style={{ verticalAlign: '-3px', marginRight: 6 }}/>로컬 CVE DB 조회</h2></div>{onClose && <button className="sheet-close" onClick={onClose}><X size={18}/></button>}</div>
     <div className="explorer-preview tool-modal-body"><div className="explorer-preview-body cheatsheet-options-body">
-      <Note>제품명과 버전을 입력해 로컬 NVD/CPE 미러에서 조회합니다. OCR로 여러 줄을 추가할 수 있습니다. 버전 범위 정보가 원본 미러에 없어 정확히 일치하는 버전과 버전 특정이 불가능한 wildcard 결과를 구분합니다. 로컬 DB에는 취약점 제목·설명이 없으므로 CVE 기준 문자열을 표시합니다.</Note>
+      <Note>제품명과 버전을 입력해 로컬 NVD/CPE 미러에서 조회합니다. 스크린샷 업로드/붙여넣기(Ctrl+V) 또는 Wappalyzer 팝업을 그대로 복사해 아래 칸에 붙여넣으면 여러 행이 자동으로 채워집니다(이름/버전 줄이 분리돼 있어도 인식). 버전 범위 정보가 원본 미러에 없어 정확히 일치하는 버전과 버전 특정이 불가능한 wildcard 결과를 구분합니다. 로컬 DB에는 취약점 제목·설명이 없으므로 CVE 기준 문자열을 표시합니다.</Note>
       <input type="file" accept="image/*" onChange={event => void runOcr(event.target.files?.[0])} disabled={ocrBusy}/>
       {ocrBusy && <p className="diag-result-empty">이미지에서 텍스트를 인식하고 있습니다…</p>}
       {ocrError && <p role="alert" className="network-diagnostics-error">{ocrError}</p>}
       <div className="local-cve-input-rows">{rows.map((row, index) => <div key={index} className="local-cve-row">
-        <input className="payload-builder-input" aria-label="벤더/제품명" value={row.product} onChange={event => updateRow(index, 'product', event.target.value)} placeholder="벤더/제품명 (예: nginx, f5 nginx)"/>
-        <input className="payload-builder-input" aria-label="버전" value={row.version} onChange={event => updateRow(index, 'version', event.target.value)} onBlur={() => { if (index === rows.length - 1 && row.version.trim()) appendRow() }} placeholder="버전"/>
+        <input className="payload-builder-input" aria-label="벤더/제품명" value={row.product} onChange={event => updateRow(index, 'product', event.target.value)} onPaste={pasteRow} placeholder="벤더/제품명 (예: nginx, f5 nginx)"/>
+        <input className="payload-builder-input" aria-label="버전" value={row.version} onChange={event => updateRow(index, 'version', event.target.value)} onPaste={pasteRow} onBlur={() => { if (index === rows.length - 1 && row.version.trim()) appendRow() }} placeholder="버전"/>
         <button className="btn" aria-label="행 삭제" disabled={rows.length === 1} onClick={() => setRows(current => current.filter((_, i) => i !== index))}><X size={16}/></button>
       </div>)}</div>
       <div className="local-cve-actions"><button className="btn" onClick={appendRow}><Plus size={16}/> 추가</button><button className="btn btn-primary" onClick={() => void convert()} disabled={loading}>{loading ? '조회 중…' : '변환'}</button></div>
