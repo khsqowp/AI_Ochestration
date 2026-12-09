@@ -10,6 +10,7 @@ export const updates: UpdateGroup[] = [
   {
     date: '2026-12-09',
     items: [
+      'CVE 조회에서 반복해서 닫은 후보가 같은 검색어의 다음 조회에서 상단에 뜨지 않도록 개선',
       '"기술스택 CVE 일괄 조회"·"로컬 CVE DB 조회"에 Wappalyzer 팝업 복사-붙여넣기 지원 추가 -- 이름/버전 줄이 분리돼 있어도 자동 인식, 이미지 Ctrl+V 붙여넣기로도 OCR 실행 가능',
     ],
   },

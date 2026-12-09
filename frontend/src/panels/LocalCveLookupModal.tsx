@@ -90,7 +90,7 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
           if (!result.ambiguous && candidateIndex > 0) return null
           if (dismissed.has(key)) return null
           return <section className="stack-cve-item" key={key}>
-            <div className="sheet-header"><h3>해석: {candidate.vendor} {candidate.product} <span className="network-diagnostics-result-label">/ CVE {candidate.cves.length}건</span></h3>{result.ambiguous && <button className="sheet-close" aria-label="후보 닫기" onClick={() => setDismissed(current => new Set(current).add(key))}><X size={16}/></button>}</div>
+            <div className="sheet-header"><h3>해석: {candidate.vendor} {candidate.product} <span className="network-diagnostics-result-label">/ CVE {candidate.cves.length}건</span></h3>{result.ambiguous && <button className="sheet-close" aria-label="후보 닫기" onClick={() => { setDismissed(current => new Set(current).add(key)); void fetch('/api/diag/local-cve-lookup/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product: result.product, vendor: candidate.vendor, candidateProduct: candidate.product }) }).catch(() => {}) }}><X size={16}/></button>}</div>
             {candidate.cves.length === 0 ? <p className="diag-result-empty">해당 버전에서 일치하는 CVE 기준이 없습니다.</p> : <table className="stack-cve-table">
               <thead><tr><th>CVE</th><th>취약점명</th><th>취약점 설명</th></tr></thead>
               <tbody>{candidate.cves.map((cve, index) => <tr key={`${cve.cveId}-${index}`}>

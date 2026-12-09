@@ -22,16 +22,19 @@ import org.springframework.stereotype.Service;
 @Service
 class LocalCveLookupService {
   private static final int MAX_ITEMS = 25;
-  private static final int MAX_LENGTH = 200;
+  static final int MAX_LENGTH = 200;
   private static final int MAX_CVES = 200;
   private static final int MAX_CRITERIA_ROWS = 20_000;
   private static final Pattern VERSION = Pattern.compile("^[0-9][0-9a-zA-Z._-]*$");
   private final Path database;
+  private final LocalCveDismissalService dismissals;
   private Map<String, List<Candidate>> index = Map.of();
   private String indexError;
 
-  LocalCveLookupService(@Value("${app.local-cve-db.path:/Users/user/CODE/cve-intel-raw/links.db}") String path) {
+  LocalCveLookupService(@Value("${app.local-cve-db.path:/Users/user/CODE/cve-intel-raw/links.db}") String path,
+      LocalCveDismissalService dismissals) {
     this.database = Path.of(path).toAbsolutePath();
+    this.dismissals = dismissals;
   }
 
   @PostConstruct
@@ -90,6 +93,9 @@ class LocalCveLookupService {
         results.add(new CandidateResult(candidate.vendor, candidate.product, candidate.popularity,
             findCves(connection, candidate, query.version())));
       }
+      Map<String, Integer> counts = dismissals.countsFor(norm(query.product()));
+      results.sort(Comparator.comparingInt(candidate -> counts.getOrDefault(
+          candidate.vendor() + "\u0000" + candidate.product(), 0)));
       return new ItemResult(query.product(), query.version(), candidates.size() > 1, results, null);
     } catch (Exception exception) {
       return ItemResult.failure(query, "로컬 CVE 조회에 실패했습니다.");
@@ -147,7 +153,7 @@ class LocalCveLookupService {
   }
 
   private static String escapeLike(String value) { return value.replace("!", "!!").replace("%", "!%").replace("_", "!_"); }
-  private static String norm(String value) { return value.toLowerCase(Locale.ROOT).replaceAll("[\\s._-]+", " ").trim(); }
+  static String norm(String value) { return value.toLowerCase(Locale.ROOT).replaceAll("[\\s._-]+", " ").trim(); }
   private static String tight(String value) { return norm(value).replaceAll("[^a-z0-9]", ""); }
 
   record Query(String product, String version) {}

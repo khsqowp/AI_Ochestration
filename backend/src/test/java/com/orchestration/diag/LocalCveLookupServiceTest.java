@@ -12,10 +12,13 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class LocalCveLookupServiceTest {
   @TempDir Path temp;
   private LocalCveLookupService service;
+  private LocalCveDismissalService dismissals;
 
   @BeforeEach void setUp() throws Exception {
     Path db = temp.resolve("fixture.db");
@@ -33,7 +36,9 @@ class LocalCveLookupServiceTest {
       sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1001','m2','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*')");
       sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1002','m3','cpe:2.3:a:z-f5:nginx:9.0:*:*:*:*:*:*:*')");
     }
-    service = new LocalCveLookupService(db.toString());
+    dismissals = mock(LocalCveDismissalService.class);
+    when(dismissals.countsFor(org.mockito.ArgumentMatchers.anyString())).thenReturn(java.util.Map.of());
+    service = new LocalCveLookupService(db.toString(), dismissals);
     service.buildIndex();
   }
 
@@ -69,5 +74,13 @@ class LocalCveLookupServiceTest {
     List<LocalCveLookupService.Query> queries = java.util.stream.IntStream.range(0, 26)
         .mapToObj(i -> new LocalCveLookupService.Query("nginx", "1.18.0")).toList();
     assertEquals(25, service.lookup(queries).size());
+  }
+
+  @Test void dismissalCountsMovePopularCandidateBelowUndismissedCandidateOnlyForSameNormalizedInput() {
+    when(dismissals.countsFor("nginx")).thenReturn(java.util.Map.of("z-f5\u0000nginx", 1));
+    var dismissed = service.lookup(List.of(new LocalCveLookupService.Query("nginx", "1.18.0"))).getFirst();
+    assertEquals("other", dismissed.candidates().getFirst().vendor());
+    var differentInput = service.lookup(List.of(new LocalCveLookupService.Query("z-f5 nginx", "1.18.0"))).getFirst();
+    assertEquals("z-f5", differentInput.candidates().getFirst().vendor());
   }
 }
