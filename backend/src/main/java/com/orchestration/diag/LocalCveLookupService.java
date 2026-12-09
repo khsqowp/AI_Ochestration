@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 class LocalCveLookupService {
-  private static final int MAX_ITEMS = 25;
+  private static final int MAX_ITEMS = 60;
   static final int MAX_LENGTH = 200;
   private static final int MAX_CVES = 200;
   private static final int MAX_CRITERIA_ROWS = 20_000;
@@ -109,7 +109,13 @@ class LocalCveLookupService {
 
   List<ItemResult> lookup(List<Query> queries) {
     if (queries == null) return List.of();
-    return queries.stream().limit(MAX_ITEMS).map(this::lookup).toList();
+    List<ItemResult> results = new ArrayList<>(queries.stream().limit(MAX_ITEMS).map(this::lookup).toList());
+    if (queries.size() > MAX_ITEMS) {
+      results.add(new ItemResult("입력 개수 제한", "", false, List.of(),
+          "입력한 " + queries.size() + "개 중 상위 " + MAX_ITEMS + "개만 조회했습니다 — 나머지 "
+              + (queries.size() - MAX_ITEMS) + "개는 조회되지 않았습니다. 나눠서 다시 요청하세요.", null));
+    }
+    return List.copyOf(results);
   }
 
   private ItemResult lookup(Query query) {
@@ -208,15 +214,14 @@ class LocalCveLookupService {
   private List<CveMatch> findCves(Connection connection, Candidate candidate, String version) throws Exception {
     String prefix = "cpe:2.3:%:" + escapeLike(candidate.vendor) + ":" + escapeLike(candidate.product) + ":%";
     Map<String, CveMatch> matches = new LinkedHashMap<>();
-    String base = " FROM cve_cpe_criteria WHERE criteria LIKE ? ESCAPE '!' ORDER BY cve_id LIMIT " + MAX_CRITERIA_ROWS;
     try {
       readCves(connection, "SELECT c.cve_id, c.criteria, c.vulnerable, c.version_start_including, c.version_start_excluding, c.version_end_including, c.version_end_excluding, d.description, d.cvss_score, d.cvss_vector, d.cvss_severity "
           + "FROM cve_cpe_criteria c LEFT JOIN cve_detail d ON d.cve_id = c.cve_id "
-          + "WHERE c.criteria LIKE ? ESCAPE '!' AND (d.description IS NULL OR d.description NOT LIKE 'Rejected reason:%') ORDER BY c.cve_id LIMIT " + MAX_CRITERIA_ROWS,
+          + "WHERE c.criteria LIKE ? ESCAPE '!' AND c.vulnerable = 1 AND (d.description IS NULL OR d.description NOT LIKE 'Rejected reason:%') ORDER BY c.cve_id LIMIT " + MAX_CRITERIA_ROWS,
           prefix, version, matches, true);
     } catch (SQLException exception) {
       if (!isMissingTable(exception, "cve_detail")) throw exception;
-      readCves(connection, "SELECT cve_id, criteria, vulnerable, version_start_including, version_start_excluding, version_end_including, version_end_excluding" + base, prefix, version, matches, false);
+      readCves(connection, "SELECT cve_id, criteria, vulnerable, version_start_including, version_start_excluding, version_end_including, version_end_excluding FROM cve_cpe_criteria WHERE criteria LIKE ? ESCAPE '!' AND vulnerable = 1 ORDER BY cve_id LIMIT " + MAX_CRITERIA_ROWS, prefix, version, matches, false);
     }
     if (matches.isEmpty()) return List.of();
     String placeholders = String.join(",", java.util.Collections.nCopies(matches.size(), "?"));

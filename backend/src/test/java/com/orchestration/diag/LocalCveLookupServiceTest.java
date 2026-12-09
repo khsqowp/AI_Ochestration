@@ -69,6 +69,16 @@ class LocalCveLookupServiceTest {
     assertEquals(List.of(), result.candidates().getFirst().cves().getFirst().references());
   }
 
+  @Test void excludesNonVulnerableCpeCriteriaRows() throws Exception {
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db"));
+         Statement sql = connection.createStatement()) {
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1099','m9','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*',0,NULL,NULL,NULL,NULL)");
+    }
+    var cves = service.lookup(List.of(new LocalCveLookupService.Query("nginx", "1.18.0")))
+        .getFirst().candidates().getFirst().cves();
+    assertTrue(cves.stream().noneMatch(cve -> cve.cveId().equals("CVE-2024-1099")));
+  }
+
   @Test void wildcardRangesAreFilteredAndReportedWhileMissingRangesStayUnbounded() {
     var cves = service.lookup(List.of(new LocalCveLookupService.Query("nginx", "1.18.0"))).getFirst().candidates().getFirst().cves();
     var included = cves.stream().filter(cve -> cve.cveId().endsWith("1003")).findFirst().orElseThrow();
@@ -280,10 +290,19 @@ class LocalCveLookupServiceTest {
     assertTrue(service.lookup(List.of(new LocalCveLookupService.Query("nginx", "1.18.0"))).getFirst().candidates().size() > 0);
   }
 
-  @Test void truncatesBatchesAtTwentyFiveItems() {
-    List<LocalCveLookupService.Query> queries = java.util.stream.IntStream.range(0, 26)
+  @Test void truncatesBatchesAtSixtyItemsWithATrailingNotice() {
+    List<LocalCveLookupService.Query> queries = java.util.stream.IntStream.range(0, 61)
         .mapToObj(i -> new LocalCveLookupService.Query("nginx", "1.18.0")).toList();
-    assertEquals(25, service.lookup(queries).size());
+    var results = service.lookup(queries);
+    assertEquals(61, results.size());
+    assertNull(results.get(59).error());
+    var notice = results.getLast();
+    assertEquals("입력 개수 제한", notice.product());
+    assertEquals("", notice.version());
+    assertFalse(notice.ambiguous());
+    assertEquals(List.of(), notice.candidates());
+    assertTrue(notice.error().contains("61개 중 상위 60개"));
+    assertNull(notice.note());
   }
 
   @Test void dismissalCountsMovePopularCandidateBelowUndismissedCandidateOnlyForSameNormalizedInput() {
