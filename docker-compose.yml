@@ -92,6 +92,7 @@ services:
       - trading_kr_rotation_state:/workspace/trading-state-kr-rotation:ro
       - trading_us_rotation_state:/workspace/trading-state-us-rotation:ro
       - trading_control:/workspace/trading-control
+      - ${LOCAL_CVE_DB_HOST_PATH:-/home/noroot/CVE-DB/links.db}:/workspace/cve-db/links.db:ro
     networks: [private, app]
     restart: unless-stopped
 
