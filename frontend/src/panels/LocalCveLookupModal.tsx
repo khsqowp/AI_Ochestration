@@ -6,8 +6,8 @@ import { Note } from '../payloads/shared'
 import { parseTechStackText } from '../parseTechStack'
 
 type Row = { product: string; version: string }
-type Cve = { cveId: string; criteria: string; versionBounded: boolean; rangeEvidence?: string | null; description?: string | null; cvssScore?: number | null; cvssVector?: string | null; cvssSeverity?: string | null; references?: string[] }
-type Candidate = { vendor: string; product: string; popularity: number; cves: Cve[] }
+type Cve = { cveId: string; criteria: string; versionBounded: boolean; versionConflict?: boolean; rangeEvidence?: string | null; description?: string | null; cvssScore?: number | null; cvssVector?: string | null; cvssSeverity?: string | null; references?: string[] }
+type Candidate = { vendor: string; product: string; popularity: number; cves: Cve[]; sources?: string[] }
 type ItemResult = { product: string; version: string; ambiguous: boolean; candidates: Candidate[]; error: string | null; note?: string | null }
 
 export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
@@ -90,13 +90,15 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
           const key = `${itemIndex}:${candidate.vendor}:${candidate.product}`
           if (!result.ambiguous && candidateIndex > 0) return null
           if (dismissed.has(key)) return null
+          const cveCount = candidate.cves.filter(cve => cve.cveId.startsWith('CVE-')).length
+          const ghsaCount = candidate.cves.length - cveCount
           return <section className="stack-cve-item" key={key}>
-            <div className="sheet-header"><h3>해석: {candidate.vendor} {candidate.product} <span className="network-diagnostics-result-label">/ CVE {candidate.cves.length}건</span></h3>{result.ambiguous && <button className="sheet-close" aria-label="후보 닫기" onClick={() => { setDismissed(current => new Set(current).add(key)); void fetch('/api/diag/local-cve-lookup/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product: result.product, vendor: candidate.vendor, candidateProduct: candidate.product }) }).catch(() => {}) }}><X size={16}/></button>}</div>
+            <div className="sheet-header"><h3>해석: {candidate.vendor} {candidate.product} <span className="network-diagnostics-result-label">/ {ghsaCount > 0 ? `전체 취약점 ${candidate.cves.length}건 (CVE ${cveCount}건 + GHSA 미할당 ${ghsaCount}건)` : `CVE ${candidate.cves.length}건`}{candidate.sources && candidate.sources.length > 1 ? ` · 출처: ${candidate.sources.join(', ')}` : ''}</span></h3>{result.ambiguous && <button className="sheet-close" aria-label="후보 닫기" onClick={() => { setDismissed(current => new Set(current).add(key)); void fetch('/api/diag/local-cve-lookup/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product: result.product, vendor: candidate.vendor, candidateProduct: candidate.product }) }).catch(() => {}) }}><X size={16}/></button>}</div>
             {candidate.cves.length === 0 ? <p className="diag-result-empty">해당 버전에서 일치하는 CVE 기준이 없습니다.</p> : <table className="stack-cve-table">
               <thead><tr><th>CVE</th><th>버전 일치</th><th>취약점 설명</th><th>비고</th></tr></thead>
               <tbody>{candidate.cves.map((cve, index) => <tr key={`${cve.cveId}-${index}`}>
                 <td><a href={cve.cveId.startsWith('CVE-') ? `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve.cveId)}` : `https://github.com/advisories/${encodeURIComponent(cve.cveId)}`} target="_blank" rel="noreferrer">{cve.cveId}</a>{!cve.cveId.startsWith('CVE-') && <div className="network-diagnostics-result-label">CVE 미할당 (GHSA)</div>}{cve.cvssSeverity && <div><span className={`diag-chip diag-chip-severity-${cve.cvssSeverity.toLowerCase()}`} title={cve.cvssVector ?? undefined}>{cve.cvssScore != null ? `${cve.cvssScore} ` : ''}{cve.cvssSeverity.toUpperCase()}</span></div>}</td>
-                <td>{cve.rangeEvidence ? `버전 범위 포함 (${cve.rangeEvidence})` : cve.versionBounded ? '정확한 버전 일치' : '버전 특정 불가 — 포함 가능'}</td>
+                <td>{cve.versionConflict ? '출처 간 영향 버전 불일치 — 검토 필요' : cve.rangeEvidence ? `버전 범위 포함 (${cve.rangeEvidence})` : cve.versionBounded ? '정확한 버전 일치' : '버전 특정 불가 — 포함 가능'}</td>
                 <td>{cve.description || <span className="diag-result-empty">로컬 미러에 설명 없음</span>}</td>
                 <td><code className="network-diagnostics-result-label">{cve.criteria}</code>{cve.references?.length ? <div className="network-diagnostics-result-label">참고 출처: {cve.references.join(', ')}</div> : null}</td>
               </tr>)}</tbody>

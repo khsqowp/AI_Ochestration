@@ -32,6 +32,7 @@ class LocalCveLookupService {
   private static final Pattern VERSION = Pattern.compile("^[0-9][0-9a-zA-Z._-]*$");
   private static final String SAAS_NOTE = "Wappalyzer 분류 기준 SaaS/추적 스크립트로 분류된 제품입니다 — 설치형 소프트웨어가 아니라 CPE/CVE 조회 대상이 아닐 가능성이 높습니다(실제 취약점이 없다는 보장은 아님).";
   private static final String SAAS_NOTE_WITH_RESULTS = "Wappalyzer 분류 기준 SaaS/추적 스크립트 제품입니다 — 아래 결과는 동명의 다른 소프트웨어(플러그인 등)와 CPE 이름이 겹쳐 나온 오탐일 수 있습니다. 설치형 여부를 확인하세요.";
+  private static final String WORDPRESS_ONLY_NOTE = "이 제품명은 로컬 CPE 사전에 WordPress 플러그인으로만 등록돼 있습니다 — 조회 대상이 WordPress 플러그인이 아니라면 동명의 다른 소프트웨어와 겹친 오탐일 수 있습니다.";
   private static final Set<String> SAAS_NAMES = loadSaasNames();
 
   private static Set<String> loadSaasNames() {
@@ -62,17 +63,21 @@ class LocalCveLookupService {
          PreparedStatement statement = connection.prepareStatement("SELECT DISTINCT cpe_name FROM cpe_dict");
          ResultSet rows = statement.executeQuery()) {
       Map<Pair, Integer> counts = new HashMap<>();
+      Map<Pair, Integer> wordpressCounts = new HashMap<>();
       while (rows.next()) {
         String cpe = rows.getString(1);
         String[] parts = cpe == null ? new String[0] : cpe.split(":", -1);
         if (parts.length < 6 || parts[0].equals("cpe") == false || parts[1].equals("2.3") == false) continue;
         String vendor = parts[3], product = parts[4];
         if (vendor.isBlank() || product.isBlank() || vendor.equals("*") || product.equals("*")) continue;
-        counts.merge(new Pair(vendor, product), 1, Integer::sum);
+        Pair pair = new Pair(vendor, product);
+        counts.merge(pair, 1, Integer::sum);
+        if (parts.length > 10 && parts[10].equals("wordpress")) wordpressCounts.merge(pair, 1, Integer::sum);
       }
       Map<String, List<Candidate>> built = new HashMap<>();
       counts.forEach((pair, count) -> {
-        Candidate candidate = new Candidate(pair.vendor, pair.product, count, false);
+        boolean wordpressOnly = wordpressCounts.getOrDefault(pair, 0) >= count;
+        Candidate candidate = new Candidate(pair.vendor, pair.product, count, false, wordpressOnly);
         for (String key : List.of(norm(pair.product), tight(pair.product),
             norm(pair.vendor) + " " + norm(pair.product), tight(pair.vendor + pair.product))) {
           if (!key.isBlank()) built.computeIfAbsent(key, ignored -> new ArrayList<>()).add(candidate);
@@ -83,7 +88,7 @@ class LocalCveLookupService {
            ResultSet osvRows = osvStatement.executeQuery()) {
         while (osvRows.next()) {
           String packageName = osvRows.getString(1);
-          Candidate candidate = new Candidate("npm", packageName, osvRows.getInt(2), true);
+          Candidate candidate = new Candidate("npm", packageName, osvRows.getInt(2), true, false);
           for (String key : List.of(norm(packageName), tight(packageName), tight(packageName) + "js")) {
             if (!key.isBlank()) built.computeIfAbsent(key, ignored -> new ArrayList<>()).add(candidate);
           }
@@ -125,14 +130,21 @@ class LocalCveLookupService {
     try (Connection connection = openReadOnly()) {
       List<CandidateResult> results = new ArrayList<>();
       for (Candidate candidate : candidates) {
-        results.add(new CandidateResult(candidate.vendor, candidate.product, candidate.popularity,
-            candidate.osv ? findOsvCves(connection, candidate, query.version()) : findCves(connection, candidate, query.version())));
+        List<CveMatch> cves = candidate.osv ? findOsvCves(connection, candidate, query.version()) : findCves(connection, candidate, query.version());
+        results.add(new CandidateResult(candidate.vendor, candidate.product, candidate.popularity, cves,
+            List.of(candidate.osv ? "OSV/npm" : "NVD/CPE")));
       }
       results = dedupeAcrossSources(candidates, results);
+      MergeResult merged = mergeSameProduct(candidates, results);
+      candidates = merged.candidates();
+      results = new ArrayList<>(merged.results());
       Map<String, Integer> counts = dismissals.countsFor(norm(query.product()));
       results.sort(Comparator.comparingInt(candidate -> counts.getOrDefault(
           candidate.vendor() + "\u0000" + candidate.product(), 0)));
-      String note = isSaas ? SAAS_NOTE_WITH_RESULTS : null;
+      List<String> noteParts = new ArrayList<>();
+      if (isSaas) noteParts.add(SAAS_NOTE_WITH_RESULTS);
+      if (candidates.stream().anyMatch(candidate -> !candidate.osv && candidate.wordpressOnly)) noteParts.add(WORDPRESS_ONLY_NOTE);
+      String note = noteParts.isEmpty() ? null : String.join(" ", noteParts);
       return new ItemResult(query.product(), query.version(), candidates.size() > 1, results, null, note);
     } catch (Exception exception) {
       return ItemResult.failure(query, "로컬 CVE 조회에 실패했습니다.");
@@ -153,9 +165,24 @@ class LocalCveLookupService {
       if (!candidates.get(i).osv) { deduped.add(result); continue; }
       List<CveMatch> kept = new ArrayList<>();
       for (CveMatch cve : result.cves()) if (seen.add(norm(cve.cveId()))) kept.add(cve);
-      deduped.add(new CandidateResult(result.vendor(), result.product(), result.popularity(), kept));
+      deduped.add(new CandidateResult(result.vendor(), result.product(), result.popularity(), kept, result.sources()));
     }
     return deduped;
+  }
+
+  // 같은 실제 패키지를 가리키는 CPE 후보 1개 + OSV 후보 1개만 있을 때는(진짜 벤더 모호성이 아니라 출처가 둘로
+  // 나뉜 것뿐이므로) 하나의 결과로 합쳐서 보여준다. 후보가 2개를 넘으면(예: nginx의 벤더 모호성) 그대로 둔다.
+  private static MergeResult mergeSameProduct(List<Candidate> candidates, List<CandidateResult> results) {
+    if (candidates.size() != 2 || candidates.get(0).osv == candidates.get(1).osv) {
+      return new MergeResult(candidates, results);
+    }
+    int cpeIndex = candidates.get(0).osv ? 1 : 0;
+    int osvIndex = 1 - cpeIndex;
+    List<CveMatch> combined = new ArrayList<>(results.get(cpeIndex).cves());
+    combined.addAll(results.get(osvIndex).cves());
+    CandidateResult merged = new CandidateResult(candidates.get(cpeIndex).vendor, candidates.get(cpeIndex).product,
+        candidates.get(cpeIndex).popularity, combined, List.of("NVD/CPE", "OSV/npm"));
+    return new MergeResult(List.of(candidates.get(cpeIndex)), List.of(merged));
   }
 
   private List<Candidate> findCandidates(String input) {
@@ -204,8 +231,42 @@ class LocalCveLookupService {
     } catch (SQLException exception) {
       if (!isMissingTable(exception, "links")) throw exception;
     }
+    Set<String> conflicts = findVersionConflicts(connection, candidate.product, version, matches.keySet());
     return matches.values().stream().map(cve -> new CveMatch(cve.cveId(), cve.criteria(), cve.versionBounded(), cve.rangeEvidence(),
-        cve.description(), cve.cvssScore(), cve.cvssVector(), cve.cvssSeverity(), references.getOrDefault(cve.cveId(), List.of()))).toList();
+        cve.description(), cve.cvssScore(), cve.cvssVector(), cve.cvssSeverity(), references.getOrDefault(cve.cveId(), List.of()),
+        conflicts.contains(cve.cveId()))).toList();
+  }
+
+  // 같은 CVE를 CPE(NVD)와 OSV/npm이 둘 다 추적하는데 영향 버전 판단이 서로 다르면(NVD CPE는 포함, OSV/GHSA는
+  // 제외) 단순히 포함시키는 대신 수동 검토가 필요하다고 표시한다.
+  private static Set<String> findVersionConflicts(Connection connection, String packageName, String version, Set<String> cveIds) throws SQLException {
+    if (cveIds.isEmpty()) return Set.of();
+    String placeholders = String.join(",", java.util.Collections.nCopies(cveIds.size(), "?"));
+    Set<String> hasRow = new java.util.HashSet<>();
+    Map<String, Boolean> anySatisfied = new HashMap<>();
+    try (PreparedStatement statement = connection.prepareStatement(
+        "SELECT l.alias, o.introduced, o.fixed, o.last_affected FROM links l JOIN osv_affected o ON o.osv_id = l.record_id "
+            + "WHERE l.source = 'osv' AND l.alias IN (" + placeholders + ") AND o.ecosystem = 'npm' AND o.package_name = ?")) {
+      int parameter = 1;
+      for (String cveId : cveIds) statement.setString(parameter++, cveId);
+      statement.setString(parameter, packageName);
+      try (ResultSet rows = statement.executeQuery()) {
+        while (rows.next()) {
+          String cveId = rows.getString(1), introduced = rows.getString(2), fixed = rows.getString(3), last = rows.getString(4);
+          hasRow.add(cveId);
+          boolean satisfies = introduced != null && compareVersions(version, introduced) >= 0
+              && (fixed == null || compareVersions(version, fixed) < 0)
+              && (last == null || compareVersions(version, last) <= 0);
+          anySatisfied.merge(cveId, satisfies, (a, b) -> a || b);
+        }
+      }
+    } catch (SQLException exception) {
+      if (!isMissingTable(exception, "osv_affected") && !isMissingTable(exception, "links")) throw exception;
+      return Set.of();
+    }
+    Set<String> conflicts = new java.util.HashSet<>();
+    for (String cveId : hasRow) if (!anySatisfied.getOrDefault(cveId, false)) conflicts.add(cveId);
+    return conflicts;
   }
 
   private List<CveMatch> findOsvCves(Connection connection, Candidate candidate, String version) throws SQLException {
@@ -245,7 +306,7 @@ class LocalCveLookupService {
     return matches.entrySet().stream()
         .map(entry -> new java.util.AbstractMap.SimpleEntry<>(entry, cveIds.getOrDefault(entry.getKey(), entry.getKey())))
         .filter(entry -> !rejected.contains(entry.getValue()))
-        .map(entry -> new CveMatch(entry.getValue(), "osv:" + candidate.product, true, entry.getKey().getValue(), null, null, null, null, List.of()))
+        .map(entry -> new CveMatch(entry.getValue(), "osv:" + candidate.product, true, entry.getKey().getValue(), null, null, null, null, List.of(), false))
         .toList();
   }
 
@@ -298,7 +359,7 @@ class LocalCveLookupService {
             int d = details ? 7 : 0;
             matches.put(cveId, new CveMatch(cveId, criteria, bounded, rangeEvidence,
                 details ? rows.getString(d + 1) : null, details && rows.getObject(d + 2) != null ? rows.getDouble(d + 2) : null,
-                details ? rows.getString(d + 3) : null, details ? rows.getString(d + 4) : null, List.of()));
+                details ? rows.getString(d + 3) : null, details ? rows.getString(d + 4) : null, List.of(), false));
           }
           if (matches.size() >= MAX_CVES) break;
         }
@@ -337,15 +398,18 @@ class LocalCveLookupService {
 
   record Query(String product, String version) {}
   record CveMatch(String cveId, String criteria, boolean versionBounded, String rangeEvidence, String description, Double cvssScore,
-      String cvssVector, String cvssSeverity, List<String> references) {
+      String cvssVector, String cvssSeverity, List<String> references, boolean versionConflict) {
     CveMatch { references = List.copyOf(references == null ? List.of() : references); }
   }
-  record CandidateResult(String vendor, String product, int popularity, List<CveMatch> cves) {}
+  record CandidateResult(String vendor, String product, int popularity, List<CveMatch> cves, List<String> sources) {
+    CandidateResult { sources = List.copyOf(sources == null ? List.of() : sources); }
+  }
   record ItemResult(String product, String version, boolean ambiguous, List<CandidateResult> candidates, String error, String note) {
     static ItemResult failure(Query query, String error) {
       return new ItemResult(query == null ? "" : query.product(), query == null ? "" : query.version(), false, List.of(), error, null);
     }
   }
+  private record MergeResult(List<Candidate> candidates, List<CandidateResult> results) {}
   private record Pair(String vendor, String product) {}
-  private record Candidate(String vendor, String product, int popularity, boolean osv) {}
+  private record Candidate(String vendor, String product, int popularity, boolean osv, boolean wordpressOnly) {}
 }

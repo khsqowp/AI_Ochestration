@@ -201,7 +201,7 @@ class LocalCveLookupServiceTest {
     assertTrue(candidate.cves().isEmpty());
   }
 
-  @Test void sameCveFromCpeAndOsvPathsIsShownOnlyOnceUnderTheCpeCandidate() throws Exception {
+  @Test void sameProductSeenViaCpeAndOsvMergesIntoOneResultWithoutDuplicateCves() throws Exception {
     try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db")); Statement sql = connection.createStatement()) {
       sql.execute("INSERT INTO cpe_dict VALUES ('5','cpe:2.3:a:lodash:lodash:*:*:*:*:*:*:*:*')");
       sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2025-1234','m6','cpe:2.3:a:lodash:lodash:*:*:*:*:*:*:*:*',1,'1.0.0',NULL,'2.0.0',NULL)");
@@ -211,10 +211,13 @@ class LocalCveLookupServiceTest {
     service = new LocalCveLookupService(temp.resolve("fixture.db").toString(), dismissals);
     service.buildIndex();
     var result = service.lookup(List.of(new LocalCveLookupService.Query("lodash", "1.5.0"))).getFirst();
-    var cpeCandidate = result.candidates().stream().filter(c -> c.vendor().equals("lodash")).findFirst().orElseThrow();
-    var osvCandidate = result.candidates().stream().filter(c -> c.vendor().equals("npm")).findFirst().orElseThrow();
-    assertEquals(List.of("CVE-2025-1234"), cpeCandidate.cves().stream().map(LocalCveLookupService.CveMatch::cveId).toList());
-    assertTrue(osvCandidate.cves().isEmpty());
+    assertFalse(result.ambiguous());
+    assertEquals(1, result.candidates().size(), result.toString());
+    var merged = result.candidates().getFirst();
+    assertEquals("lodash", merged.vendor());
+    assertEquals(List.of("CVE-2025-1234"), merged.cves().stream().map(LocalCveLookupService.CveMatch::cveId).toList());
+    assertTrue(merged.sources().contains("NVD/CPE"));
+    assertTrue(merged.sources().contains("OSV/npm"));
   }
 
   @Test void knownSaasProductsWithNoCandidatesGetAnExplanatoryNoteInsteadOfPlainEmpty() {
@@ -223,6 +226,35 @@ class LocalCveLookupServiceTest {
     assertNull(result.error());
     assertNotNull(result.note());
     assertTrue(result.note().contains("SaaS"));
+  }
+
+  @Test void versionRangeConflictBetweenCpeAndOsvIsFlaggedNotSilentlyIncluded() throws Exception {
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db")); Statement sql = connection.createStatement()) {
+      sql.execute("INSERT INTO cpe_dict VALUES ('6','cpe:2.3:a:acme:widgetpkg:*:*:*:*:*:*:*:*')");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2025-5555','m7','cpe:2.3:a:acme:widgetpkg:*:*:*:*:*:*:*:*',1,'1.0.0',NULL,'5.0.0',NULL)");
+      sql.execute("INSERT INTO osv_affected VALUES ('GHSA-widget','npm','widgetpkg','3.0.0',NULL,NULL)");
+      sql.execute("CREATE TABLE links(source TEXT, record_id TEXT, alias TEXT)");
+      sql.execute("INSERT INTO links VALUES ('osv','GHSA-widget','CVE-2025-5555')");
+    }
+    service = new LocalCveLookupService(temp.resolve("fixture.db").toString(), dismissals);
+    service.buildIndex();
+    var result = service.lookup(List.of(new LocalCveLookupService.Query("widgetpkg", "2.0.0"))).getFirst();
+    assertEquals(1, result.candidates().size(), result.toString());
+    var cve = result.candidates().getFirst().cves().stream().filter(c -> c.cveId().equals("CVE-2025-5555")).findFirst().orElseThrow();
+    assertTrue(cve.versionConflict());
+  }
+
+  @Test void wordpressOnlyCpeProductGetsAGenericMappingCaveat() throws Exception {
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db")); Statement sql = connection.createStatement()) {
+      sql.execute("INSERT INTO cpe_dict VALUES ('7','cpe:2.3:a:acme:wpwidget:1.0:*:*:*:*:wordpress:*:*')");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2025-7777','m8','cpe:2.3:a:acme:wpwidget:1.0:*:*:*:*:wordpress:*:*',1,NULL,NULL,NULL,NULL)");
+    }
+    service = new LocalCveLookupService(temp.resolve("fixture.db").toString(), dismissals);
+    service.buildIndex();
+    var result = service.lookup(List.of(new LocalCveLookupService.Query("wpwidget", "1.0"))).getFirst();
+    assertFalse(result.candidates().isEmpty());
+    assertNotNull(result.note());
+    assertTrue(result.note().contains("WordPress"));
   }
 
   @Test void knownSaasProductsWithAFalsePositiveCandidateGetAWarningNoteNotSuppression() throws Exception {
