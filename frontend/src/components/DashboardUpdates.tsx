@@ -16,6 +16,7 @@ export const updates: UpdateGroup[] = [
       '로컬 CVE DB 조회가 wildcard 항목의 실제 버전 범위를 판정하고 포함 근거를 표시',
       '로컬 CVE 조회가 NVD CPE 사전에 항목이 없는 Vue.js 등 npm 프런트엔드 라이브러리도 OSV 패키지 취약점 데이터로 조회',
       '로컬 CVE 조회가 후보 0건일 때, Wappalyzer 분류 기준 SaaS/추적 스크립트로 확인되면 "조회 실패"가 아니라 "설치형 소프트웨어가 아니라 CVE 대상이 아닐 수 있음" 안내 표시',
+      '로컬 CVE 조회에서 NVD가 REJECTED 처리한 CVE를 결과에서 제외, NVD/CPE와 OSV/npm 양쪽에 같은 CVE가 잡히면 한 번만 표시, SaaS 분류 제품이 다른 소프트웨어와 이름이 겹쳐 결과가 나오는 경우 오탐 가능성 안내 추가',
     ],
   },
   {

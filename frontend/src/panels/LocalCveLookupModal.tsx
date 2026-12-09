@@ -85,6 +85,7 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
         <h3>{result.product} {result.version} <span className="network-diagnostics-result-label">/ 후보 {result.candidates.length}개</span></h3>
         {result.error && <p role="status" className="network-diagnostics-error">{result.error}</p>}
         {!result.error && result.candidates.length === 0 && <p className="diag-result-empty">{result.note || '일치하는 제품 후보가 없습니다.'}</p>}
+        {!result.error && result.candidates.length > 0 && result.note && <p className="diag-result-empty">{result.note}</p>}
         {!result.error && result.candidates.map((candidate, candidateIndex) => {
           const key = `${itemIndex}:${candidate.vendor}:${candidate.product}`
           if (!result.ambiguous && candidateIndex > 0) return null
@@ -94,7 +95,7 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
             {candidate.cves.length === 0 ? <p className="diag-result-empty">해당 버전에서 일치하는 CVE 기준이 없습니다.</p> : <table className="stack-cve-table">
               <thead><tr><th>CVE</th><th>버전 일치</th><th>취약점 설명</th><th>비고</th></tr></thead>
               <tbody>{candidate.cves.map((cve, index) => <tr key={`${cve.cveId}-${index}`}>
-                <td><a href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve.cveId)}`} target="_blank" rel="noreferrer">{cve.cveId}</a>{cve.cvssSeverity && <div><span className={`diag-chip diag-chip-severity-${cve.cvssSeverity.toLowerCase()}`} title={cve.cvssVector ?? undefined}>{cve.cvssScore != null ? `${cve.cvssScore} ` : ''}{cve.cvssSeverity.toUpperCase()}</span></div>}</td>
+                <td><a href={cve.cveId.startsWith('CVE-') ? `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve.cveId)}` : `https://github.com/advisories/${encodeURIComponent(cve.cveId)}`} target="_blank" rel="noreferrer">{cve.cveId}</a>{!cve.cveId.startsWith('CVE-') && <div className="network-diagnostics-result-label">CVE 미할당 (GHSA)</div>}{cve.cvssSeverity && <div><span className={`diag-chip diag-chip-severity-${cve.cvssSeverity.toLowerCase()}`} title={cve.cvssVector ?? undefined}>{cve.cvssScore != null ? `${cve.cvssScore} ` : ''}{cve.cvssSeverity.toUpperCase()}</span></div>}</td>
                 <td>{cve.rangeEvidence ? `버전 범위 포함 (${cve.rangeEvidence})` : cve.versionBounded ? '정확한 버전 일치' : '버전 특정 불가 — 포함 가능'}</td>
                 <td>{cve.description || <span className="diag-result-empty">로컬 미러에 설명 없음</span>}</td>
                 <td><code className="network-diagnostics-result-label">{cve.criteria}</code>{cve.references?.length ? <div className="network-diagnostics-result-label">참고 출처: {cve.references.join(', ')}</div> : null}</td>

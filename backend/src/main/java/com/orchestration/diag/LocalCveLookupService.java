@@ -31,6 +31,7 @@ class LocalCveLookupService {
   private static final int MAX_CRITERIA_ROWS = 20_000;
   private static final Pattern VERSION = Pattern.compile("^[0-9][0-9a-zA-Z._-]*$");
   private static final String SAAS_NOTE = "Wappalyzer 분류 기준 SaaS/추적 스크립트로 분류된 제품입니다 — 설치형 소프트웨어가 아니라 CPE/CVE 조회 대상이 아닐 가능성이 높습니다(실제 취약점이 없다는 보장은 아님).";
+  private static final String SAAS_NOTE_WITH_RESULTS = "Wappalyzer 분류 기준 SaaS/추적 스크립트 제품입니다 — 아래 결과는 동명의 다른 소프트웨어(플러그인 등)와 CPE 이름이 겹쳐 나온 오탐일 수 있습니다. 설치형 여부를 확인하세요.";
   private static final Set<String> SAAS_NAMES = loadSaasNames();
 
   private static Set<String> loadSaasNames() {
@@ -117,9 +118,9 @@ class LocalCveLookupService {
     if (indexError != null) return ItemResult.failure(query, indexError);
 
     List<Candidate> candidates = findCandidates(query.product());
+    boolean isSaas = SAAS_NAMES.contains(tight(query.product()));
     if (candidates.isEmpty()) {
-      String note = SAAS_NAMES.contains(tight(query.product())) ? SAAS_NOTE : null;
-      return new ItemResult(query.product(), query.version(), false, List.of(), null, note);
+      return new ItemResult(query.product(), query.version(), false, List.of(), null, isSaas ? SAAS_NOTE : null);
     }
     try (Connection connection = openReadOnly()) {
       List<CandidateResult> results = new ArrayList<>();
@@ -127,13 +128,34 @@ class LocalCveLookupService {
         results.add(new CandidateResult(candidate.vendor, candidate.product, candidate.popularity,
             candidate.osv ? findOsvCves(connection, candidate, query.version()) : findCves(connection, candidate, query.version())));
       }
+      results = dedupeAcrossSources(candidates, results);
       Map<String, Integer> counts = dismissals.countsFor(norm(query.product()));
       results.sort(Comparator.comparingInt(candidate -> counts.getOrDefault(
           candidate.vendor() + "\u0000" + candidate.product(), 0)));
-      return new ItemResult(query.product(), query.version(), candidates.size() > 1, results, null, null);
+      String note = isSaas ? SAAS_NOTE_WITH_RESULTS : null;
+      return new ItemResult(query.product(), query.version(), candidates.size() > 1, results, null, note);
     } catch (Exception exception) {
       return ItemResult.failure(query, "로컬 CVE 조회에 실패했습니다.");
     }
+  }
+
+  // NVD/CPE 조회와 OSV/npm 조회는 같은 실제 취약점을 각자의 ID로 따로 들고 있는 경우가 많다 — 먼저 나온 쪽(CPE,
+  // 설명/CVSS 포함)이 그 CVE ID를 선점하고, 뒤에 나온 OSV 쪽의 동일 CVE는 제거한다.
+  private static List<CandidateResult> dedupeAcrossSources(List<Candidate> candidates, List<CandidateResult> results) {
+    Set<String> seen = new java.util.HashSet<>();
+    for (int i = 0; i < candidates.size(); i++) {
+      if (candidates.get(i).osv) continue;
+      for (CveMatch cve : results.get(i).cves()) seen.add(norm(cve.cveId()));
+    }
+    List<CandidateResult> deduped = new ArrayList<>(results.size());
+    for (int i = 0; i < candidates.size(); i++) {
+      CandidateResult result = results.get(i);
+      if (!candidates.get(i).osv) { deduped.add(result); continue; }
+      List<CveMatch> kept = new ArrayList<>();
+      for (CveMatch cve : result.cves()) if (seen.add(norm(cve.cveId()))) kept.add(cve);
+      deduped.add(new CandidateResult(result.vendor(), result.product(), result.popularity(), kept));
+    }
+    return deduped;
   }
 
   private List<Candidate> findCandidates(String input) {
@@ -163,7 +185,7 @@ class LocalCveLookupService {
     try {
       readCves(connection, "SELECT c.cve_id, c.criteria, c.vulnerable, c.version_start_including, c.version_start_excluding, c.version_end_including, c.version_end_excluding, d.description, d.cvss_score, d.cvss_vector, d.cvss_severity "
           + "FROM cve_cpe_criteria c LEFT JOIN cve_detail d ON d.cve_id = c.cve_id "
-          + "WHERE c.criteria LIKE ? ESCAPE '!' ORDER BY c.cve_id LIMIT " + MAX_CRITERIA_ROWS,
+          + "WHERE c.criteria LIKE ? ESCAPE '!' AND (d.description IS NULL OR d.description NOT LIKE 'Rejected reason:%') ORDER BY c.cve_id LIMIT " + MAX_CRITERIA_ROWS,
           prefix, version, matches, true);
     } catch (SQLException exception) {
       if (!isMissingTable(exception, "cve_detail")) throw exception;
@@ -219,8 +241,29 @@ class LocalCveLookupService {
     } catch (SQLException exception) {
       if (!isMissingTable(exception, "links")) throw exception;
     }
-    return matches.entrySet().stream().map(entry -> new CveMatch(cveIds.getOrDefault(entry.getKey(), entry.getKey()),
-        "osv:" + candidate.product, true, entry.getValue(), null, null, null, null, List.of())).toList();
+    Set<String> rejected = findRejectedCves(connection, Set.copyOf(cveIds.values()));
+    return matches.entrySet().stream()
+        .map(entry -> new java.util.AbstractMap.SimpleEntry<>(entry, cveIds.getOrDefault(entry.getKey(), entry.getKey())))
+        .filter(entry -> !rejected.contains(entry.getValue()))
+        .map(entry -> new CveMatch(entry.getValue(), "osv:" + candidate.product, true, entry.getKey().getValue(), null, null, null, null, List.of()))
+        .toList();
+  }
+
+  private static Set<String> findRejectedCves(Connection connection, Set<String> cveIds) throws SQLException {
+    if (cveIds.isEmpty()) return Set.of();
+    String placeholders = String.join(",", java.util.Collections.nCopies(cveIds.size(), "?"));
+    Set<String> rejected = new java.util.HashSet<>();
+    try (PreparedStatement statement = connection.prepareStatement(
+        "SELECT cve_id FROM cve_detail WHERE cve_id IN (" + placeholders + ") AND description LIKE 'Rejected reason:%'")) {
+      int parameter = 1;
+      for (String cveId : cveIds) statement.setString(parameter++, cveId);
+      try (ResultSet rows = statement.executeQuery()) {
+        while (rows.next()) rejected.add(rows.getString(1));
+      }
+    } catch (SQLException exception) {
+      if (!isMissingTable(exception, "cve_detail")) throw exception;
+    }
+    return rejected;
   }
 
   private static void readCves(Connection connection, String sql, String prefix, String version,

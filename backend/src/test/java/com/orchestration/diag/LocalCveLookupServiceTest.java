@@ -180,10 +180,60 @@ class LocalCveLookupServiceTest {
     assertNull(absent.note());
   }
 
+  @Test void rejectedCveIsExcludedFromCpePathMatches() throws Exception {
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db")); Statement sql = connection.createStatement()) {
+      sql.execute("CREATE TABLE cve_detail(cve_id TEXT PRIMARY KEY, description TEXT, cvss_score REAL, cvss_vector TEXT, cvss_severity TEXT)");
+      sql.execute("INSERT INTO cve_detail VALUES ('CVE-2024-1000','Rejected reason: DO NOT USE THIS CANDIDATE NUMBER. ConsultIDs: CVE-2024-1099.',NULL,NULL,NULL)");
+    }
+    var cves = service.lookup(List.of(new LocalCveLookupService.Query("nginx", "1.18.0"))).getFirst().candidates().getFirst().cves();
+    assertTrue(cves.stream().noneMatch(cve -> cve.cveId().equals("CVE-2024-1000")));
+  }
+
+  @Test void rejectedCveIsExcludedFromOsvPathMatches() throws Exception {
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db")); Statement sql = connection.createStatement()) {
+      sql.execute("CREATE TABLE links(source TEXT, record_id TEXT, alias TEXT)");
+      sql.execute("INSERT INTO links VALUES ('osv','GHSA-lodash','CVE-2025-9999')");
+      sql.execute("CREATE TABLE cve_detail(cve_id TEXT PRIMARY KEY, description TEXT, cvss_score REAL, cvss_vector TEXT, cvss_severity TEXT)");
+      sql.execute("INSERT INTO cve_detail VALUES ('CVE-2025-9999','Rejected reason: duplicate',NULL,NULL,NULL)");
+    }
+    var result = service.lookup(List.of(new LocalCveLookupService.Query("lodash", "1.5.0"))).getFirst();
+    var candidate = result.candidates().stream().filter(c -> c.vendor().equals("npm")).findFirst().orElseThrow();
+    assertTrue(candidate.cves().isEmpty());
+  }
+
+  @Test void sameCveFromCpeAndOsvPathsIsShownOnlyOnceUnderTheCpeCandidate() throws Exception {
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db")); Statement sql = connection.createStatement()) {
+      sql.execute("INSERT INTO cpe_dict VALUES ('5','cpe:2.3:a:lodash:lodash:*:*:*:*:*:*:*:*')");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2025-1234','m6','cpe:2.3:a:lodash:lodash:*:*:*:*:*:*:*:*',1,'1.0.0',NULL,'2.0.0',NULL)");
+      sql.execute("CREATE TABLE links(source TEXT, record_id TEXT, alias TEXT)");
+      sql.execute("INSERT INTO links VALUES ('osv','GHSA-lodash','CVE-2025-1234')");
+    }
+    service = new LocalCveLookupService(temp.resolve("fixture.db").toString(), dismissals);
+    service.buildIndex();
+    var result = service.lookup(List.of(new LocalCveLookupService.Query("lodash", "1.5.0"))).getFirst();
+    var cpeCandidate = result.candidates().stream().filter(c -> c.vendor().equals("lodash")).findFirst().orElseThrow();
+    var osvCandidate = result.candidates().stream().filter(c -> c.vendor().equals("npm")).findFirst().orElseThrow();
+    assertEquals(List.of("CVE-2025-1234"), cpeCandidate.cves().stream().map(LocalCveLookupService.CveMatch::cveId).toList());
+    assertTrue(osvCandidate.cves().isEmpty());
+  }
+
   @Test void knownSaasProductsWithNoCandidatesGetAnExplanatoryNoteInsteadOfPlainEmpty() {
     var result = service.lookup(List.of(new LocalCveLookupService.Query("Microsoft Clarity", "0.8.78"))).getFirst();
     assertTrue(result.candidates().isEmpty());
     assertNull(result.error());
+    assertNotNull(result.note());
+    assertTrue(result.note().contains("SaaS"));
+  }
+
+  @Test void knownSaasProductsWithAFalsePositiveCandidateGetAWarningNoteNotSuppression() throws Exception {
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db")); Statement sql = connection.createStatement()) {
+      sql.execute("INSERT INTO cpe_dict VALUES ('5','cpe:2.3:a:microsoft:clarity:0.8.78:*:*:*:*:wordpress:*:*')");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-0590','m6','cpe:2.3:a:microsoft:clarity:0.8.78:*:*:*:*:wordpress:*:*',1,NULL,NULL,NULL,NULL)");
+    }
+    service = new LocalCveLookupService(temp.resolve("fixture.db").toString(), dismissals);
+    service.buildIndex();
+    var result = service.lookup(List.of(new LocalCveLookupService.Query("Microsoft Clarity", "0.8.78"))).getFirst();
+    assertFalse(result.candidates().isEmpty());
     assertNotNull(result.note());
     assertTrue(result.note().contains("SaaS"));
   }
