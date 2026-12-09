@@ -6,6 +6,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -124,8 +125,36 @@ class LocalCveLookupService {
 
   private List<CveMatch> findCves(Connection connection, Candidate candidate, String version) throws Exception {
     String prefix = "cpe:2.3:%:" + escapeLike(candidate.vendor) + ":" + escapeLike(candidate.product) + ":%";
-    String sql = "SELECT cve_id, criteria FROM cve_cpe_criteria WHERE criteria LIKE ? ESCAPE '!' ORDER BY cve_id LIMIT " + MAX_CRITERIA_ROWS;
     Map<String, CveMatch> matches = new LinkedHashMap<>();
+    String base = " FROM cve_cpe_criteria WHERE criteria LIKE ? ESCAPE '!' ORDER BY cve_id LIMIT " + MAX_CRITERIA_ROWS;
+    try {
+      readCves(connection, "SELECT c.cve_id, c.criteria, d.description, d.cvss_score, d.cvss_vector, d.cvss_severity "
+          + "FROM cve_cpe_criteria c LEFT JOIN cve_detail d ON d.cve_id = c.cve_id "
+          + "WHERE c.criteria LIKE ? ESCAPE '!' ORDER BY c.cve_id LIMIT " + MAX_CRITERIA_ROWS,
+          prefix, version, matches, true);
+    } catch (SQLException exception) {
+      if (!isMissingTable(exception, "cve_detail")) throw exception;
+      readCves(connection, "SELECT cve_id, criteria" + base, prefix, version, matches, false);
+    }
+    if (matches.isEmpty()) return List.of();
+    String placeholders = String.join(",", java.util.Collections.nCopies(matches.size(), "?"));
+    String sql = "SELECT DISTINCT alias, source FROM links WHERE alias IN (" + placeholders + ") ORDER BY alias, source";
+    Map<String, List<String>> references = new HashMap<>();
+    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+      int parameter = 1;
+      for (String cveId : matches.keySet()) statement.setString(parameter++, cveId);
+      try (ResultSet rows = statement.executeQuery()) {
+        while (rows.next()) references.computeIfAbsent(rows.getString(1), ignored -> new ArrayList<>()).add(rows.getString(2));
+      }
+    } catch (SQLException exception) {
+      if (!isMissingTable(exception, "links")) throw exception;
+    }
+    return matches.values().stream().map(cve -> new CveMatch(cve.cveId(), cve.criteria(), cve.versionBounded(),
+        cve.description(), cve.cvssScore(), cve.cvssSeverity(), references.getOrDefault(cve.cveId(), List.of()))).toList();
+  }
+
+  private static void readCves(Connection connection, String sql, String prefix, String version,
+      Map<String, CveMatch> matches, boolean details) throws SQLException {
     try (PreparedStatement statement = connection.prepareStatement(sql)) {
       statement.setString(1, prefix);
       try (ResultSet rows = statement.executeQuery()) {
@@ -138,13 +167,19 @@ class LocalCveLookupService {
           if (bounded && !version.equalsIgnoreCase(cpeVersion) && !norm(version).equals(norm(cpeVersion))) continue;
           CveMatch previous = matches.get(cveId);
           if (previous == null || (!previous.versionBounded() && bounded)) {
-            matches.put(cveId, new CveMatch(cveId, criteria, bounded));
+            matches.put(cveId, new CveMatch(cveId, criteria, bounded,
+                details ? rows.getString(3) : null, details && rows.getObject(4) != null ? rows.getDouble(4) : null,
+                details ? rows.getString(6) : null, List.of()));
           }
           if (matches.size() >= MAX_CVES) break;
         }
       }
     }
-    return List.copyOf(matches.values());
+  }
+
+  private static boolean isMissingTable(SQLException exception, String table) {
+    return exception.getMessage() != null && exception.getMessage().toLowerCase(Locale.ROOT)
+        .contains("no such table: " + table.toLowerCase(Locale.ROOT));
   }
 
   private Connection openReadOnly() throws Exception {
@@ -157,7 +192,10 @@ class LocalCveLookupService {
   private static String tight(String value) { return norm(value).replaceAll("[^a-z0-9]", ""); }
 
   record Query(String product, String version) {}
-  record CveMatch(String cveId, String criteria, boolean versionBounded) {}
+  record CveMatch(String cveId, String criteria, boolean versionBounded, String description, Double cvssScore,
+      String cvssSeverity, List<String> references) {
+    CveMatch { references = List.copyOf(references == null ? List.of() : references); }
+  }
   record CandidateResult(String vendor, String product, int popularity, List<CveMatch> cves) {}
   record ItemResult(String product, String version, boolean ambiguous, List<CandidateResult> candidates, String error) {
     static ItemResult failure(Query query, String error) {

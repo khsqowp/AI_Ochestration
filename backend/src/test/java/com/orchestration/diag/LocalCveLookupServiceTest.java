@@ -51,6 +51,33 @@ class LocalCveLookupServiceTest {
     assertEquals(List.of(true, false), result.candidates().getFirst().cves().stream()
         .map(LocalCveLookupService.CveMatch::versionBounded).toList());
     assertTrue(result.candidates().getFirst().cves().stream().noneMatch(cve -> cve.cveId().endsWith("1002")));
+    assertNull(result.candidates().getFirst().cves().getFirst().description());
+    assertNull(result.candidates().getFirst().cves().getFirst().cvssScore());
+    assertNull(result.candidates().getFirst().cves().getFirst().cvssSeverity());
+    assertEquals(List.of(), result.candidates().getFirst().cves().getFirst().references());
+  }
+
+  @Test void returnsDetailsAndReferencesWhenPresentAndKeepsNullsWhenNoDetailRowExists() throws Exception {
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db"));
+         Statement sql = connection.createStatement()) {
+      sql.execute("CREATE TABLE cve_detail(cve_id TEXT PRIMARY KEY, description TEXT, cvss_score REAL, cvss_vector TEXT, cvss_severity TEXT)");
+      sql.execute("CREATE TABLE links(source TEXT, record_id TEXT, alias TEXT)");
+      sql.execute("INSERT INTO cve_detail VALUES ('CVE-2024-1000','Remote code execution',9.3,'CVSS:3.1/example','CRITICAL')");
+      sql.execute("INSERT INTO links VALUES ('exploitdb','12345','CVE-2024-1000')");
+      sql.execute("INSERT INTO links VALUES ('github-advisory','GHSA-123','CVE-2024-1000')");
+    }
+    var cves = service.lookup(List.of(new LocalCveLookupService.Query("nginx", "1.18.0")))
+        .getFirst().candidates().getFirst().cves();
+    var detailed = cves.stream().filter(cve -> cve.cveId().equals("CVE-2024-1000")).findFirst().orElseThrow();
+    assertEquals("Remote code execution", detailed.description());
+    assertEquals(9.3, detailed.cvssScore());
+    assertEquals("CRITICAL", detailed.cvssSeverity());
+    assertEquals(List.of("exploitdb", "github-advisory"), detailed.references());
+    var noDetail = cves.stream().filter(cve -> cve.cveId().equals("CVE-2024-1001")).findFirst().orElseThrow();
+    assertNull(noDetail.description());
+    assertNull(noDetail.cvssScore());
+    assertNull(noDetail.cvssSeverity());
+    assertEquals(List.of(), noDetail.references());
   }
 
   @Test void normalizesCandidateNamesAndReturnsEmptyForNoMatch() {

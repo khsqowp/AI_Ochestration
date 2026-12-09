@@ -6,7 +6,7 @@ import { Note } from '../payloads/shared'
 import { parseTechStackText } from '../parseTechStack'
 
 type Row = { product: string; version: string }
-type Cve = { cveId: string; criteria: string; versionBounded: boolean }
+type Cve = { cveId: string; criteria: string; versionBounded: boolean; description?: string | null; cvssScore?: number | null; cvssSeverity?: string | null; references?: string[] }
 type Candidate = { vendor: string; product: string; popularity: number; cves: Cve[] }
 type ItemResult = { product: string; version: string; ambiguous: boolean; candidates: Candidate[]; error: string | null }
 
@@ -70,7 +70,7 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
   return <PanelShell embedded={embedded} className="file-explorer tool-modal diag-modal" modalRef={modalRef}>
     <div className="sheet-header"><div><p className="eyebrow">진단 · 취약점</p><h2><Bug size={18} style={{ verticalAlign: '-3px', marginRight: 6 }}/>로컬 CVE DB 조회</h2></div>{onClose && <button className="sheet-close" onClick={onClose}><X size={18}/></button>}</div>
     <div className="explorer-preview tool-modal-body"><div className="explorer-preview-body cheatsheet-options-body">
-      <Note>제품명과 버전을 입력해 로컬 NVD/CPE 미러에서 조회합니다. 스크린샷 업로드/붙여넣기(Ctrl+V) 또는 Wappalyzer 팝업을 그대로 복사해 아래 칸에 붙여넣으면 여러 행이 자동으로 채워집니다(이름/버전 줄이 분리돼 있어도 인식). 버전 범위 정보가 원본 미러에 없어 정확히 일치하는 버전과 버전 특정이 불가능한 wildcard 결과를 구분합니다. 로컬 DB에는 취약점 제목·설명이 없으므로 CVE 기준 문자열을 표시합니다.</Note>
+      <Note>제품명과 버전을 입력해 로컬 NVD/CPE 미러에서 조회합니다. 스크린샷 업로드/붙여넣기(Ctrl+V) 또는 Wappalyzer 팝업을 그대로 복사해 아래 칸에 붙여넣으면 여러 행이 자동으로 채워집니다(이름/버전 줄이 분리돼 있어도 인식). 버전 범위 정보가 원본 미러에 없어 정확히 일치하는 버전과 버전 특정이 불가능한 wildcard 결과를 구분합니다. 설명과 CVSS, 외부 참고 출처는 로컬 미러에 데이터가 있는 경우 표시합니다.</Note>
       <input type="file" accept="image/*" onChange={event => void runOcr(event.target.files?.[0])} disabled={ocrBusy}/>
       {ocrBusy && <p className="diag-result-empty">이미지에서 텍스트를 인식하고 있습니다…</p>}
       {ocrError && <p role="alert" className="network-diagnostics-error">{ocrError}</p>}
@@ -94,9 +94,9 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
             {candidate.cves.length === 0 ? <p className="diag-result-empty">해당 버전에서 일치하는 CVE 기준이 없습니다.</p> : <table className="stack-cve-table">
               <thead><tr><th>CVE</th><th>취약점명</th><th>취약점 설명</th></tr></thead>
               <tbody>{candidate.cves.map((cve, index) => <tr key={`${cve.cveId}-${index}`}>
-                <td><a href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve.cveId)}`} target="_blank" rel="noreferrer">{cve.cveId}</a></td>
+                <td><a href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve.cveId)}`} target="_blank" rel="noreferrer">{cve.cveId}</a>{cve.cvssSeverity && <div><span className={`diag-chip diag-chip-severity-${cve.cvssSeverity.toLowerCase()}`}>{cve.cvssScore != null ? `${cve.cvssScore} ` : ''}{cve.cvssSeverity.toUpperCase()}</span></div>}</td>
                 <td>{cve.versionBounded ? '정확한 버전 일치' : '버전 특정 불가 — 포함 가능'}</td>
-                <td><code>{cve.criteria}</code></td>
+                <td>{cve.description ? <>{cve.description}<details><summary className="network-diagnostics-result-label">CPE 기준 보기</summary><code>{cve.criteria}</code></details></> : <code>{cve.criteria}</code>}{cve.references?.length ? <div className="network-diagnostics-result-label">참고 출처: {cve.references.join(', ')}</div> : null}</td>
               </tr>)}</tbody>
             </table>}
           </section>
