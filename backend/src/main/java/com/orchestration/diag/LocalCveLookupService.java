@@ -128,13 +128,13 @@ class LocalCveLookupService {
     Map<String, CveMatch> matches = new LinkedHashMap<>();
     String base = " FROM cve_cpe_criteria WHERE criteria LIKE ? ESCAPE '!' ORDER BY cve_id LIMIT " + MAX_CRITERIA_ROWS;
     try {
-      readCves(connection, "SELECT c.cve_id, c.criteria, d.description, d.cvss_score, d.cvss_vector, d.cvss_severity "
+      readCves(connection, "SELECT c.cve_id, c.criteria, c.vulnerable, c.version_start_including, c.version_start_excluding, c.version_end_including, c.version_end_excluding, d.description, d.cvss_score, d.cvss_vector, d.cvss_severity "
           + "FROM cve_cpe_criteria c LEFT JOIN cve_detail d ON d.cve_id = c.cve_id "
           + "WHERE c.criteria LIKE ? ESCAPE '!' ORDER BY c.cve_id LIMIT " + MAX_CRITERIA_ROWS,
           prefix, version, matches, true);
     } catch (SQLException exception) {
       if (!isMissingTable(exception, "cve_detail")) throw exception;
-      readCves(connection, "SELECT cve_id, criteria" + base, prefix, version, matches, false);
+      readCves(connection, "SELECT cve_id, criteria, vulnerable, version_start_including, version_start_excluding, version_end_including, version_end_excluding" + base, prefix, version, matches, false);
     }
     if (matches.isEmpty()) return List.of();
     String placeholders = String.join(",", java.util.Collections.nCopies(matches.size(), "?"));
@@ -149,7 +149,7 @@ class LocalCveLookupService {
     } catch (SQLException exception) {
       if (!isMissingTable(exception, "links")) throw exception;
     }
-    return matches.values().stream().map(cve -> new CveMatch(cve.cveId(), cve.criteria(), cve.versionBounded(),
+    return matches.values().stream().map(cve -> new CveMatch(cve.cveId(), cve.criteria(), cve.versionBounded(), cve.rangeEvidence(),
         cve.description(), cve.cvssScore(), cve.cvssVector(), cve.cvssSeverity(), references.getOrDefault(cve.cveId(), List.of()))).toList();
   }
 
@@ -164,12 +164,28 @@ class LocalCveLookupService {
           if (parts.length < 6) continue;
           String cpeVersion = parts[5];
           boolean bounded = !cpeVersion.equals("*");
+          String rangeEvidence = null;
           if (bounded && !version.equalsIgnoreCase(cpeVersion) && !norm(version).equals(norm(cpeVersion))) continue;
+          if (!bounded) {
+            String si = rows.getString(4), se = rows.getString(5), ei = rows.getString(6), ee = rows.getString(7);
+            if (si != null || se != null || ei != null || ee != null) {
+              if ((si != null && compareVersions(version, si) < 0) || (se != null && compareVersions(version, se) <= 0)
+                  || (ei != null && compareVersions(version, ei) > 0) || (ee != null && compareVersions(version, ee) >= 0)) continue;
+              bounded = true;
+              List<String> bounds = new ArrayList<>();
+              if (si != null) bounds.add(">=" + si);
+              if (se != null) bounds.add(">" + se);
+              if (ei != null) bounds.add("<=" + ei);
+              if (ee != null) bounds.add("<" + ee);
+              rangeEvidence = String.join(", ", bounds);
+            }
+          }
           CveMatch previous = matches.get(cveId);
           if (previous == null || (!previous.versionBounded() && bounded)) {
-            matches.put(cveId, new CveMatch(cveId, criteria, bounded,
-                details ? rows.getString(3) : null, details && rows.getObject(4) != null ? rows.getDouble(4) : null,
-                details ? rows.getString(5) : null, details ? rows.getString(6) : null, List.of()));
+            int d = details ? 7 : 0;
+            matches.put(cveId, new CveMatch(cveId, criteria, bounded, rangeEvidence,
+                details ? rows.getString(d + 1) : null, details && rows.getObject(d + 2) != null ? rows.getDouble(d + 2) : null,
+                details ? rows.getString(d + 3) : null, details ? rows.getString(d + 4) : null, List.of()));
           }
           if (matches.size() >= MAX_CVES) break;
         }
@@ -182,6 +198,21 @@ class LocalCveLookupService {
         .contains("no such table: " + table.toLowerCase(Locale.ROOT));
   }
 
+  private static int compareVersions(String a, String b) {
+    List<String> left = versionParts(a), right = versionParts(b);
+    for (int i = 0; i < Math.max(left.size(), right.size()); i++) {
+      String x = i < left.size() ? left.get(i) : "", y = i < right.size() ? right.get(i) : "";
+      int comparison = x.matches("\\d+") && y.matches("\\d+")
+          ? new java.math.BigInteger(x).compareTo(new java.math.BigInteger(y)) : x.compareToIgnoreCase(y);
+      if (comparison != 0) return comparison;
+    }
+    return 0;
+  }
+
+  private static List<String> versionParts(String value) {
+    return java.util.Arrays.stream(value.replaceAll("([0-9])([A-Za-z])|([A-Za-z])([0-9])", "$1$3.$2$4").split("[._-]", -1)).toList();
+  }
+
   private Connection openReadOnly() throws Exception {
     String uri = database.toUri().toASCIIString();
     return DriverManager.getConnection("jdbc:sqlite:" + uri + "?mode=ro");
@@ -192,7 +223,7 @@ class LocalCveLookupService {
   private static String tight(String value) { return norm(value).replaceAll("[^a-z0-9]", ""); }
 
   record Query(String product, String version) {}
-  record CveMatch(String cveId, String criteria, boolean versionBounded, String description, Double cvssScore,
+  record CveMatch(String cveId, String criteria, boolean versionBounded, String rangeEvidence, String description, Double cvssScore,
       String cvssVector, String cvssSeverity, List<String> references) {
     CveMatch { references = List.copyOf(references == null ? List.of() : references); }
   }

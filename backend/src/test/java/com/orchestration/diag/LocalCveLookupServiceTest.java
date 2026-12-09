@@ -1,6 +1,7 @@
 package com.orchestration.diag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,6 +17,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class LocalCveLookupServiceTest {
+  private static int compareVersions(String a, String b) {
+    try {
+      var method = LocalCveLookupService.class.getDeclaredMethod("compareVersions", String.class, String.class);
+      method.setAccessible(true);
+      return (int) method.invoke(null, a, b);
+    } catch (ReflectiveOperationException exception) { throw new AssertionError(exception); }
+  }
   @TempDir Path temp;
   private LocalCveLookupService service;
   private LocalCveDismissalService dismissals;
@@ -25,16 +33,16 @@ class LocalCveLookupServiceTest {
     try (var connection = DriverManager.getConnection("jdbc:sqlite:" + db);
          Statement sql = connection.createStatement()) {
       sql.execute("CREATE TABLE cpe_dict(cpe_name_id TEXT, cpe_name TEXT)");
-      sql.execute("CREATE TABLE cve_cpe_criteria(cve_id TEXT, match_criteria_id TEXT, criteria TEXT)");
+      sql.execute("CREATE TABLE cve_cpe_criteria(cve_id TEXT, match_criteria_id TEXT, criteria TEXT, vulnerable INTEGER, version_start_including TEXT, version_start_excluding TEXT, version_end_including TEXT, version_end_excluding TEXT)");
       sql.execute("CREATE TABLE cpe_match(match_criteria_id TEXT, criteria TEXT)");
       sql.execute("INSERT INTO cpe_dict VALUES ('1','cpe:2.3:a:z-f5:nginx:1.18.0:*:*:*:*:*:*:*')");
       sql.execute("INSERT INTO cpe_dict VALUES ('2','cpe:2.3:a:z-f5:nginx:1.20.0:*:*:*:*:*:*:*')");
       sql.execute("INSERT INTO cpe_dict VALUES ('3','cpe:2.3:a:z-f5:nginx:1.22.0:*:*:*:*:*:*:*')");
       sql.execute("INSERT INTO cpe_dict VALUES ('4','cpe:2.3:a:other:nginx:1.18.0:*:*:*:*:*:*:*')");
-      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1000','m1','cpe:2.3:a:z-f5:nginx:1.18.0:*:*:*:*:*:*:*')");
-      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1000','m1b','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*')");
-      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1001','m2','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*')");
-      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1002','m3','cpe:2.3:a:z-f5:nginx:9.0:*:*:*:*:*:*:*')");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1000','m1','cpe:2.3:a:z-f5:nginx:1.18.0:*:*:*:*:*:*:*',1,NULL,NULL,NULL,NULL)");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1000','m1b','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*',1,NULL,NULL,NULL,NULL)");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1001','m2','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*',1,NULL,NULL,NULL,NULL),('CVE-2024-1003','m4','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*',1,'1.0.0',NULL,'4.17.21',NULL),('CVE-2024-1004','m5','cpe:2.3:a:z-f5:nginx:*:*:*:*:*:*:*:*',1,'1.0.0',NULL,'1.17.9',NULL)");
+      sql.execute("INSERT INTO cve_cpe_criteria VALUES ('CVE-2024-1002','m3','cpe:2.3:a:z-f5:nginx:9.0:*:*:*:*:*:*:*',1,NULL,NULL,NULL,NULL)");
     }
     dismissals = mock(LocalCveDismissalService.class);
     when(dismissals.countsFor(org.mockito.ArgumentMatchers.anyString())).thenReturn(java.util.Map.of());
@@ -48,13 +56,29 @@ class LocalCveLookupServiceTest {
     assertTrue(result.ambiguous());
     assertEquals("z-f5", result.candidates().getFirst().vendor());
     assertEquals(3, result.candidates().getFirst().popularity());
-    assertEquals(List.of(true, false), result.candidates().getFirst().cves().stream()
-        .map(LocalCveLookupService.CveMatch::versionBounded).toList());
-    assertTrue(result.candidates().getFirst().cves().stream().noneMatch(cve -> cve.cveId().endsWith("1002")));
+    var cves = result.candidates().getFirst().cves();
+    assertTrue(cves.stream().filter(cve -> cve.cveId().endsWith("1000")).findFirst().orElseThrow().versionBounded());
+    assertFalse(cves.stream().filter(cve -> cve.cveId().endsWith("1001")).findFirst().orElseThrow().versionBounded());
+    assertTrue(cves.stream().noneMatch(cve -> cve.cveId().endsWith("1002")));
     assertNull(result.candidates().getFirst().cves().getFirst().description());
     assertNull(result.candidates().getFirst().cves().getFirst().cvssScore());
     assertNull(result.candidates().getFirst().cves().getFirst().cvssSeverity());
     assertEquals(List.of(), result.candidates().getFirst().cves().getFirst().references());
+  }
+
+  @Test void wildcardRangesAreFilteredAndReportedWhileMissingRangesStayUnbounded() {
+    var cves = service.lookup(List.of(new LocalCveLookupService.Query("nginx", "1.18.0"))).getFirst().candidates().getFirst().cves();
+    var included = cves.stream().filter(cve -> cve.cveId().endsWith("1003")).findFirst().orElseThrow();
+    assertEquals(">=1.0.0, <=4.17.21", included.rangeEvidence());
+    assertTrue(cves.stream().noneMatch(cve -> cve.cveId().endsWith("1004")));
+    assertNull(cves.stream().filter(cve -> cve.cveId().endsWith("1001")).findFirst().orElseThrow().rangeEvidence());
+  }
+
+  @Test void comparesOrdinaryVersionSegmentsNumericallyAndSafely() {
+    assertTrue(compareVersions("1.9.0", "1.10.0") < 0);
+    assertTrue(compareVersions("4.17", "4.17.1") < 0);
+    assertEquals(0, compareVersions("1.2.0", "1.2.0"));
+    assertTrue(compareVersions("7.x-1.0", "7.x-1.1") < 0);
   }
 
   @Test void returnsDetailsAndReferencesWhenPresentAndKeepsNullsWhenNoDetailRowExists() throws Exception {
