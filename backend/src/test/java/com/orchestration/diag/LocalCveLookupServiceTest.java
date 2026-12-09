@@ -177,6 +177,15 @@ class LocalCveLookupServiceTest {
     assertEquals("z-f5", matched.candidates().getFirst().vendor());
     var absent = service.lookup(List.of(new LocalCveLookupService.Query("not-a-real-product", "1"))).getFirst();
     assertTrue(absent.candidates().isEmpty());
+    assertNull(absent.note());
+  }
+
+  @Test void knownSaasProductsWithNoCandidatesGetAnExplanatoryNoteInsteadOfPlainEmpty() {
+    var result = service.lookup(List.of(new LocalCveLookupService.Query("Microsoft Clarity", "0.8.78"))).getFirst();
+    assertTrue(result.candidates().isEmpty());
+    assertNull(result.error());
+    assertNotNull(result.note());
+    assertTrue(result.note().contains("SaaS"));
   }
 
   @Test void malformedAndOversizedInputsReturnSafeErrors() {

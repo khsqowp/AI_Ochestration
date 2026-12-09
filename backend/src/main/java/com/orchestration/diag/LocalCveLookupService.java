@@ -1,6 +1,9 @@
 package com.orchestration.diag;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -27,6 +30,20 @@ class LocalCveLookupService {
   private static final int MAX_CVES = 200;
   private static final int MAX_CRITERIA_ROWS = 20_000;
   private static final Pattern VERSION = Pattern.compile("^[0-9][0-9a-zA-Z._-]*$");
+  private static final String SAAS_NOTE = "Wappalyzer 분류 기준 SaaS/추적 스크립트로 분류된 제품입니다 — 설치형 소프트웨어가 아니라 CPE/CVE 조회 대상이 아닐 가능성이 높습니다(실제 취약점이 없다는 보장은 아님).";
+  private static final Set<String> SAAS_NAMES = loadSaasNames();
+
+  private static Set<String> loadSaasNames() {
+    try (var stream = LocalCveLookupService.class.getResourceAsStream("/wappalyzer-saas.json")) {
+      if (stream == null) return Set.of();
+      List<String> names = new ObjectMapper().readValue(stream, new TypeReference<List<String>>() {});
+      Set<String> tightNames = new java.util.HashSet<>();
+      for (String name : names) tightNames.add(tight(name));
+      return Set.copyOf(tightNames);
+    } catch (IOException exception) {
+      return Set.of();
+    }
+  }
   private final Path database;
   private final LocalCveDismissalService dismissals;
   private Map<String, List<Candidate>> index = Map.of();
@@ -100,7 +117,10 @@ class LocalCveLookupService {
     if (indexError != null) return ItemResult.failure(query, indexError);
 
     List<Candidate> candidates = findCandidates(query.product());
-    if (candidates.isEmpty()) return new ItemResult(query.product(), query.version(), false, List.of(), null);
+    if (candidates.isEmpty()) {
+      String note = SAAS_NAMES.contains(tight(query.product())) ? SAAS_NOTE : null;
+      return new ItemResult(query.product(), query.version(), false, List.of(), null, note);
+    }
     try (Connection connection = openReadOnly()) {
       List<CandidateResult> results = new ArrayList<>();
       for (Candidate candidate : candidates) {
@@ -110,7 +130,7 @@ class LocalCveLookupService {
       Map<String, Integer> counts = dismissals.countsFor(norm(query.product()));
       results.sort(Comparator.comparingInt(candidate -> counts.getOrDefault(
           candidate.vendor() + "\u0000" + candidate.product(), 0)));
-      return new ItemResult(query.product(), query.version(), candidates.size() > 1, results, null);
+      return new ItemResult(query.product(), query.version(), candidates.size() > 1, results, null, null);
     } catch (Exception exception) {
       return ItemResult.failure(query, "로컬 CVE 조회에 실패했습니다.");
     }
@@ -278,9 +298,9 @@ class LocalCveLookupService {
     CveMatch { references = List.copyOf(references == null ? List.of() : references); }
   }
   record CandidateResult(String vendor, String product, int popularity, List<CveMatch> cves) {}
-  record ItemResult(String product, String version, boolean ambiguous, List<CandidateResult> candidates, String error) {
+  record ItemResult(String product, String version, boolean ambiguous, List<CandidateResult> candidates, String error, String note) {
     static ItemResult failure(Query query, String error) {
-      return new ItemResult(query == null ? "" : query.product(), query == null ? "" : query.version(), false, List.of(), error);
+      return new ItemResult(query == null ? "" : query.product(), query == null ? "" : query.version(), false, List.of(), error, null);
     }
   }
   private record Pair(String vendor, String product) {}

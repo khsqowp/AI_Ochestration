@@ -8,7 +8,7 @@ import { parseTechStackText } from '../parseTechStack'
 type Row = { product: string; version: string }
 type Cve = { cveId: string; criteria: string; versionBounded: boolean; rangeEvidence?: string | null; description?: string | null; cvssScore?: number | null; cvssVector?: string | null; cvssSeverity?: string | null; references?: string[] }
 type Candidate = { vendor: string; product: string; popularity: number; cves: Cve[] }
-type ItemResult = { product: string; version: string; ambiguous: boolean; candidates: Candidate[]; error: string | null }
+type ItemResult = { product: string; version: string; ambiguous: boolean; candidates: Candidate[]; error: string | null; note?: string | null }
 
 export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => void; embedded?: boolean }) {
   const modalRef = useModalA11y(!embedded, onClose ?? (() => {}))
@@ -84,7 +84,7 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
       {results && <div className="stack-cve-results" aria-live="polite">{results.map((result, itemIndex) => <section className="stack-cve-item" key={`${result.product}-${result.version}-${itemIndex}`}>
         <h3>{result.product} {result.version} <span className="network-diagnostics-result-label">/ 후보 {result.candidates.length}개</span></h3>
         {result.error && <p role="status" className="network-diagnostics-error">{result.error}</p>}
-        {!result.error && result.candidates.length === 0 && <p className="diag-result-empty">일치하는 제품 후보가 없습니다.</p>}
+        {!result.error && result.candidates.length === 0 && <p className="diag-result-empty">{result.note || '일치하는 제품 후보가 없습니다.'}</p>}
         {!result.error && result.candidates.map((candidate, candidateIndex) => {
           const key = `${itemIndex}:${candidate.vendor}:${candidate.product}`
           if (!result.ambiguous && candidateIndex > 0) return null
