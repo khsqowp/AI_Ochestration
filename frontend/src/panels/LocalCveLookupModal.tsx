@@ -92,11 +92,12 @@ export function LocalCveLookupModal({ onClose, embedded }: { onClose?: () => voi
           return <section className="stack-cve-item" key={key}>
             <div className="sheet-header"><h3>해석: {candidate.vendor} {candidate.product} <span className="network-diagnostics-result-label">/ CVE {candidate.cves.length}건</span></h3>{result.ambiguous && <button className="sheet-close" aria-label="후보 닫기" onClick={() => { setDismissed(current => new Set(current).add(key)); void fetch('/api/diag/local-cve-lookup/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product: result.product, vendor: candidate.vendor, candidateProduct: candidate.product }) }).catch(() => {}) }}><X size={16}/></button>}</div>
             {candidate.cves.length === 0 ? <p className="diag-result-empty">해당 버전에서 일치하는 CVE 기준이 없습니다.</p> : <table className="stack-cve-table">
-              <thead><tr><th>CVE</th><th>취약점명</th><th>취약점 설명</th></tr></thead>
+              <thead><tr><th>CVE</th><th>버전 일치</th><th>취약점 설명</th><th>비고</th></tr></thead>
               <tbody>{candidate.cves.map((cve, index) => <tr key={`${cve.cveId}-${index}`}>
                 <td><a href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve.cveId)}`} target="_blank" rel="noreferrer">{cve.cveId}</a>{cve.cvssSeverity && <div><span className={`diag-chip diag-chip-severity-${cve.cvssSeverity.toLowerCase()}`} title={cve.cvssVector ?? undefined}>{cve.cvssScore != null ? `${cve.cvssScore} ` : ''}{cve.cvssSeverity.toUpperCase()}</span></div>}</td>
                 <td>{cve.versionBounded ? '정확한 버전 일치' : '버전 특정 불가 — 포함 가능'}</td>
-                <td>{cve.description ? <>{cve.description}<details><summary className="network-diagnostics-result-label">CPE 기준 보기</summary><code>{cve.criteria}</code></details></> : <code>{cve.criteria}</code>}{cve.references?.length ? <div className="network-diagnostics-result-label">참고 출처: {cve.references.join(', ')}</div> : null}</td>
+                <td>{cve.description || <span className="diag-result-empty">로컬 미러에 설명 없음</span>}</td>
+                <td><code className="network-diagnostics-result-label">{cve.criteria}</code>{cve.references?.length ? <div className="network-diagnostics-result-label">참고 출처: {cve.references.join(', ')}</div> : null}</td>
               </tr>)}</tbody>
             </table>}
           </section>

@@ -92,7 +92,12 @@ services:
       - trading_kr_rotation_state:/workspace/trading-state-kr-rotation:ro
       - trading_us_rotation_state:/workspace/trading-state-us-rotation:ro
       - trading_control:/workspace/trading-control
-      - ${LOCAL_CVE_DB_HOST_PATH:-/home/noroot/CVE-DB/links.db}:/workspace/cve-db/links.db:ro
+      # Directory mount, not a single-file mount: a single-file bind mount pins the
+      # container to the inode present at container start, so the nightly rebuild's
+      # atomic mv-over-the-file (a new inode each time) never becomes visible without
+      # restarting this container. Mounting the parent directory resolves the path
+      # fresh on every open, so each new sqlite connection sees the latest rebuild.
+      - ${LOCAL_CVE_DB_HOST_DIR:-/home/noroot/CVE-DB}:/workspace/cve-db:ro
     networks: [private, app]
     restart: unless-stopped
 
