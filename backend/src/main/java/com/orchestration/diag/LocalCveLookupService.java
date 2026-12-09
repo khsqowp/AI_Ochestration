@@ -308,11 +308,33 @@ class LocalCveLookupService {
       if (!isMissingTable(exception, "links")) throw exception;
     }
     Set<String> rejected = findRejectedCves(connection, Set.copyOf(cveIds.values()));
+    Map<String, String[]> details = findOsvDetails(connection, matches.keySet());
     return matches.entrySet().stream()
         .map(entry -> new java.util.AbstractMap.SimpleEntry<>(entry, cveIds.getOrDefault(entry.getKey(), entry.getKey())))
         .filter(entry -> !rejected.contains(entry.getValue()))
-        .map(entry -> new CveMatch(entry.getValue(), "osv:" + candidate.product, true, entry.getKey().getValue(), null, null, null, null, List.of(), false))
+        .map(entry -> {
+          String[] detail = details.get(entry.getKey().getKey());
+          return new CveMatch(entry.getValue(), "osv:" + candidate.product, true, entry.getKey().getValue(),
+              detail == null ? null : detail[0], null, null, detail == null ? null : detail[1], List.of(), false);
+        })
         .toList();
+  }
+
+  private static Map<String, String[]> findOsvDetails(Connection connection, Set<String> osvIds) throws SQLException {
+    if (osvIds.isEmpty()) return Map.of();
+    String placeholders = String.join(",", java.util.Collections.nCopies(osvIds.size(), "?"));
+    Map<String, String[]> details = new HashMap<>();
+    try (PreparedStatement statement = connection.prepareStatement(
+        "SELECT osv_id, description, severity FROM osv_detail WHERE osv_id IN (" + placeholders + ")")) {
+      int parameter = 1;
+      for (String osvId : osvIds) statement.setString(parameter++, osvId);
+      try (ResultSet rows = statement.executeQuery()) {
+        while (rows.next()) details.put(rows.getString(1), new String[] {rows.getString(2), rows.getString(3)});
+      }
+    } catch (SQLException exception) {
+      if (!isMissingTable(exception, "osv_detail")) throw exception;
+    }
+    return details;
   }
 
   private static Set<String> findRejectedCves(Connection connection, Set<String> cveIds) throws SQLException {

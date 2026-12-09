@@ -110,6 +110,19 @@ class LocalCveLookupServiceTest {
     assertEquals(List.of(), match.references());
   }
 
+  @Test void returnsOsvDescriptionAndSeverityWhenDetailRowExists() throws Exception {
+    try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db"));
+         Statement sql = connection.createStatement()) {
+      sql.execute("CREATE TABLE osv_detail(osv_id TEXT PRIMARY KEY, description TEXT, severity TEXT)");
+      sql.execute("INSERT INTO osv_detail VALUES ('GHSA-lodash','Some lodash vuln description','HIGH')");
+    }
+    var result = service.lookup(List.of(new LocalCveLookupService.Query("lodash", "1.5.0"))).getFirst();
+    var candidate = result.candidates().stream().filter(c -> c.vendor().equals("npm") && c.product().equals("lodash")).findFirst().orElseThrow();
+    var match = candidate.cves().getFirst();
+    assertEquals("Some lodash vuln description", match.description());
+    assertEquals("HIGH", match.cvssSeverity());
+  }
+
   @Test void nonNpmEcosystemDuplicatesAreExcludedFromOsvMatchesAndPopularity() throws Exception {
     try (var connection = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("fixture.db")); Statement sql = connection.createStatement()) {
       sql.execute("INSERT INTO osv_affected VALUES ('ROOT-APP-NPM-GHSA-lodash','Root:npm','lodash','1.0.0','2.0.0',NULL)");
