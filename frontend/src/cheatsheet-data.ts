@@ -17,6 +17,8 @@ export interface CheatSheetTool {
   targetPlaceholder?: string
   /** 대상과 별개로 항상 보이는 포트 전용 입력칸(쉼표로 여러 개 지정 가능). 지정하면 options 배열 중 id가 'p'인 옵션과 자동으로 연동되고, 그 옵션은 체크박스 목록에서는 숨겨진다(중복 UI 방지). */
   portPlaceholder?: string
+  /** true면 대상 입력에서 http://·https:// 스킴을 입력 즉시 자동으로 제거한다(이 도구의 대상은 URL이 아닌 호스트/IP/도메인이어야 함). */
+  stripUrlScheme?: boolean
   /** 선택된 옵션을 이어붙일 때 쓰는 구분자. 기본은 공백이며, SQL 구문·콘솔 명령처럼 줄 단위 참고용인 도구는 개행을 쓴다. */
   joiner?: string
   note?: string
@@ -253,7 +255,7 @@ export const CHEATSHEET_CATEGORIES: CheatSheetCategory[] = [
     name: '네트워크 스캔 / 정찰',
     tools: [
       {
-        id: 'nmap', name: 'Nmap', base: 'nmap', targetPlaceholder: '대상 IP 또는 도메인', portPlaceholder: '예: 80,443,8000-8100',
+        id: 'nmap', name: 'Nmap', base: 'nmap', targetPlaceholder: '대상 IP 또는 도메인', stripUrlScheme: true, portPlaceholder: '예: 80,443,8000-8100',
         options: [
           { id: 'sV', section: '인프라 점검', flag: '-sV', label: '서비스/버전 탐지', description: '열린 포트에서 실행 중인 서비스와 버전 정보를 확인합니다.' },
           { id: 'sC', section: '인프라 점검', flag: '-sC', label: '기본 스크립트 실행', description: '대표적인 NSE 스크립트 세트로 기본 정보를 수집합니다.' },
@@ -314,7 +316,7 @@ export const CHEATSHEET_CATEGORIES: CheatSheetCategory[] = [
         ],
       },
       {
-        id: 'netcat', name: 'Netcat (nc)', base: 'nc', targetPlaceholder: '호스트 포트',
+        id: 'netcat', name: 'Netcat (nc)', base: 'nc', targetPlaceholder: '호스트 포트', stripUrlScheme: true,
         options: [
           { id: 'l', flag: '-l', label: '리슨 모드', description: '지정한 포트에서 연결을 대기합니다.' },
           { id: 'v', flag: '-v', label: '상세 출력', description: '연결 상태를 화면에 표시합니다.' },
@@ -481,7 +483,7 @@ export const CHEATSHEET_CATEGORIES: CheatSheetCategory[] = [
     name: '인증 / 크리덴셜 공격',
     tools: [
       {
-        id: 'hydra', name: 'Hydra', base: 'hydra', targetPlaceholder: '대상 IP 서비스명(ssh, ftp 등)',
+        id: 'hydra', name: 'Hydra', base: 'hydra', targetPlaceholder: '대상 IP 서비스명(ssh, ftp 등)', stripUrlScheme: true,
         options: [
           { id: 'l', flag: '-l', label: '단일 사용자명', description: '시도할 사용자명 하나를 지정합니다.', needsValue: true, placeholder: '사용자명' },
           { id: 'P', flag: '-P', label: '비밀번호 목록 파일', description: '여러 비밀번호가 담긴 파일을 지정합니다.', needsValue: true, placeholder: '파일 경로' },
@@ -532,7 +534,7 @@ export const CHEATSHEET_CATEGORIES: CheatSheetCategory[] = [
     name: '내부망 (AD/SMB)',
     tools: [
       {
-        id: 'enum4linux', name: 'enum4linux', base: 'enum4linux', targetPlaceholder: '대상 IP',
+        id: 'enum4linux', name: 'enum4linux', base: 'enum4linux', targetPlaceholder: '대상 IP', stripUrlScheme: true,
         options: [
           { id: 'a', flag: '-a', label: '전체 열거 실행', description: '사용자·그룹·공유·정책 등을 한 번에 모두 조회합니다.' },
           { id: 'U', flag: '-U', label: '사용자 목록 조회', description: 'SMB를 통해 사용자 계정 목록을 조회합니다.' },
@@ -543,7 +545,7 @@ export const CHEATSHEET_CATEGORIES: CheatSheetCategory[] = [
         ],
       },
       {
-        id: 'crackmapexec', name: 'CrackMapExec / NetExec', base: 'crackmapexec smb', targetPlaceholder: '대상 IP',
+        id: 'crackmapexec', name: 'CrackMapExec / NetExec', base: 'crackmapexec smb', targetPlaceholder: '대상 IP', stripUrlScheme: true,
         options: [
           { id: 'u', flag: '-u', label: '사용자명 지정', description: '인증에 사용할 사용자명을 지정합니다.', needsValue: true, placeholder: '사용자명' },
           { id: 'p', flag: '-p', label: '비밀번호 지정', description: '인증에 사용할 비밀번호를 지정합니다.', needsValue: true, placeholder: '비밀번호' },
@@ -659,7 +661,7 @@ export const CHEATSHEET_CATEGORIES: CheatSheetCategory[] = [
         ],
       },
       {
-        id: 'ssh', name: 'ssh', base: 'ssh', targetPlaceholder: '사용자@호스트',
+        id: 'ssh', name: 'ssh', base: 'ssh', targetPlaceholder: '사용자@호스트', stripUrlScheme: true,
         options: [
           { id: 'p', flag: '-p', label: '접속 포트 지정', description: '기본(22)이 아닌 포트로 접속합니다.', needsValue: true, placeholder: '포트' },
           { id: 'i', flag: '-i', label: '개인 키 파일 지정', description: '비밀번호 대신 사용할 개인 키 파일을 지정합니다.', needsValue: true, placeholder: '키 파일 경로' },
@@ -763,7 +765,7 @@ export const CHEATSHEET_CATEGORIES: CheatSheetCategory[] = [
         ],
       },
       {
-        id: 'ping', name: 'ping', base: 'ping', targetPlaceholder: '대상 호스트',
+        id: 'ping', name: 'ping', base: 'ping', targetPlaceholder: '대상 호스트', stripUrlScheme: true,
         options: [
           { id: 't', flag: '-t', label: '중단할 때까지 계속 전송', description: 'Ctrl+C로 멈출 때까지 계속 핑을 보냅니다.' },
           { id: 'n', flag: '-n', label: '전송 횟수 지정', description: '보낼 핑 패킷 개수를 지정합니다.', needsValue: true, placeholder: '4' },
@@ -771,7 +773,7 @@ export const CHEATSHEET_CATEGORIES: CheatSheetCategory[] = [
         ],
       },
       {
-        id: 'nslookup', name: 'nslookup', base: 'nslookup', targetPlaceholder: '조회할 도메인',
+        id: 'nslookup', name: 'nslookup', base: 'nslookup', targetPlaceholder: '조회할 도메인', stripUrlScheme: true,
         options: [
           { id: 'type', flag: '-type=', label: '조회할 레코드 종류 지정', description: 'MX, TXT, NS 등 조회할 DNS 레코드 종류를 지정합니다.', needsValue: true, placeholder: 'MX' },
           { id: 'server', flag: '', label: 'DNS 서버 직접 지정', description: '기본 리졸버 대신 지정한 DNS 서버에 질의합니다.', needsValue: true, placeholder: '8.8.8.8' },
