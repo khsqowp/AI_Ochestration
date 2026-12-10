@@ -105,6 +105,14 @@ export function ToolModal({ tool, onClose, embedded }: { tool: CheatSheetTool; o
 
   const toggleOption = (id: string) => { setSelectedOptions(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next }); setCopied(false) }
   const command = cheatSheetCommand(tool, selectedOptions, values, target)
+  const visibleOptions = tool.options.filter(option => !(tool.portPlaceholder && option.id === 'p'))
+  const sectionOrder = ['오픈포트 점검', '인증서 점검', '인프라 점검', '공통 옵션']
+  const hasSections = visibleOptions.some(option => option.section)
+  const optionGroups = hasSections
+    ? Array.from(new Set([...sectionOrder, ...visibleOptions.map(option => option.section ?? '공통 옵션')]))
+        .map(name => ({ name, options: visibleOptions.filter(option => (option.section ?? '공통 옵션') === name) }))
+        .filter(group => group.options.length > 0)
+    : [{ name: null as string | null, options: visibleOptions }]
   const copy = async (text = command) => {
     if (!text) return
     try { await navigator.clipboard.writeText(formatCurlCommand(text, mode)); setCopied(true) } catch { setCopied('error') }
@@ -128,6 +136,29 @@ export function ToolModal({ tool, onClose, embedded }: { tool: CheatSheetTool; o
       {Builder ? <div className={`explorer-preview-body cheatsheet-options-body${relatedTools.length > 0 ? ' diag-payload-body' : ''}`}><Builder/></div> : <>
         <div className="explorer-preview-body cheatsheet-options-body">
           {tool.note && <p className="cheatsheet-note">{tool.note}</p>}
+          {tool.targetPlaceholder && <div className="cheatsheet-target-top">
+            <label className="cheatsheet-option cheatsheet-target">
+              <span className="cheatsheet-option-body">
+                <span className="cheatsheet-option-head"><b>대상</b></span>
+                <input className="cheatsheet-option-value" value={target} onChange={event => setTarget(event.target.value)} placeholder={tool.targetPlaceholder}/>
+              </span>
+            </label>
+            {tool.portPlaceholder && <label className="cheatsheet-option cheatsheet-target">
+              <span className="cheatsheet-option-body">
+                <span className="cheatsheet-option-head"><b>포트</b></span>
+                <input className="cheatsheet-option-value" value={values['p'] ?? ''} onChange={event => {
+                  const value = event.target.value
+                  setValues(current => ({ ...current, p: value }))
+                  setSelectedOptions(current => {
+                    const next = new Set(current)
+                    if (value.trim()) next.add('p'); else next.delete('p')
+                    return next
+                  })
+                  setCopied(false)
+                }} placeholder={tool.portPlaceholder}/>
+              </span>
+            </label>}
+          </div>}
           {(CHEATSHEET_QUICK_STARTS[tool.id] ?? []).length > 0 && <section className="cheatsheet-quick-starts">
             <div><b>목적별 권장 명령</b><small>대상 값을 바꾼 뒤 복사한다. 명령 실행 전 승인 범위와 영향도를 확인한다.</small></div>
             {CHEATSHEET_QUICK_STARTS[tool.id].map(quickStart => <article key={quickStart.id}>
@@ -137,22 +168,32 @@ export function ToolModal({ tool, onClose, embedded }: { tool: CheatSheetTool; o
               <p className="cheatsheet-caution"><b>주의:</b> {quickStart.caution}</p>
             </article>)}
           </section>}
-          {tool.options.length > 0 && <h3 className="cheatsheet-options-title">세부 옵션 조합</h3>}
+          {visibleOptions.length > 0 && <h3 className="cheatsheet-options-title">세부 옵션 조합</h3>}
           {tool.options.length === 0 && !tool.targetPlaceholder && <p className="empty-state">이 명령어는 별도 옵션 없이 그대로 사용합니다.</p>}
-          {tool.options.map(option => <label className="cheatsheet-option" key={option.id}>
-            <input type="checkbox" checked={selectedOptions.has(option.id)} onChange={() => toggleOption(option.id)}/>
-            <span className="cheatsheet-option-body">
-              <span className="cheatsheet-option-head">{option.flag && <code>{option.flag}</code>}<b>{option.label}</b></span>
-              <small>{option.description}</small>
-              {option.needsValue && selectedOptions.has(option.id) && <input className="cheatsheet-option-value" value={values[option.id] ?? ''} onChange={event => setValues(current => ({ ...current, [option.id]: event.target.value }))} placeholder={option.placeholder}/>}
-            </span>
-          </label>)}
-          {tool.targetPlaceholder && <label className="cheatsheet-option cheatsheet-target">
-            <span className="cheatsheet-option-body">
-              <span className="cheatsheet-option-head"><b>대상</b></span>
-              <input className="cheatsheet-option-value" value={target} onChange={event => setTarget(event.target.value)} placeholder={tool.targetPlaceholder}/>
-            </span>
-          </label>}
+          {hasSections ? <div className="cheatsheet-option-sections">
+            {optionGroups.map(group => <section className="cheatsheet-option-section" key={group.name}>
+              <h4 className="cheatsheet-option-section-title">{group.name}</h4>
+              <div className="cheatsheet-option-grid">
+                {group.options.map(option => <label className="cheatsheet-option" key={option.id}>
+                  <input type="checkbox" checked={selectedOptions.has(option.id)} onChange={() => toggleOption(option.id)}/>
+                  <span className="cheatsheet-option-body">
+                    <span className="cheatsheet-option-head">{option.flag && <code>{option.flag}</code>}<b>{option.label}</b></span>
+                    <small>{option.description}</small>
+                    {option.needsValue && selectedOptions.has(option.id) && <input className="cheatsheet-option-value" value={values[option.id] ?? ''} onChange={event => setValues(current => ({ ...current, [option.id]: event.target.value }))} placeholder={option.placeholder}/>}
+                  </span>
+                </label>)}
+              </div>
+            </section>)}
+          </div> : <>
+            {optionGroups[0].options.map(option => <label className="cheatsheet-option" key={option.id}>
+              <input type="checkbox" checked={selectedOptions.has(option.id)} onChange={() => toggleOption(option.id)}/>
+              <span className="cheatsheet-option-body">
+                <span className="cheatsheet-option-head">{option.flag && <code>{option.flag}</code>}<b>{option.label}</b></span>
+                <small>{option.description}</small>
+                {option.needsValue && selectedOptions.has(option.id) && <input className="cheatsheet-option-value" value={values[option.id] ?? ''} onChange={event => setValues(current => ({ ...current, [option.id]: event.target.value }))} placeholder={option.placeholder}/>}
+              </span>
+            </label>)}
+          </>}
         </div>
         <div className="cheatsheet-command-bar">
           <pre className="cheatsheet-command">{formatCurlCommand(command || tool.base || '(옵션을 선택하세요)', mode)}</pre>

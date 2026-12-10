@@ -8,6 +8,12 @@ export type UpdateGroup = {
 // Public-facing product updates, kept separate from private task execution history.
 export const updates: UpdateGroup[] = [
   {
+    date: '2026-12-10',
+    items: [
+      '진단 도구 Nmap 페이지 개편: 대상(IP/도메인) 입력을 화면 상단으로 옮기고 포트 전용 입력칸을 추가(쉼표로 여러 개 지정 가능), 옵션을 오픈포트 점검/인증서 점검/인프라 점검/공통 옵션 섹션으로 나누고 2~3열 그리드로 배치해 스크롤 없이 한 번에 확인 가능',
+    ],
+  },
+  {
     date: '2026-12-09',
     items: [
       'CVE 조회에서 반복해서 닫은 후보가 같은 검색어의 다음 조회에서 상단에 뜨지 않도록 개선',
