@@ -12,6 +12,7 @@ export const updates: UpdateGroup[] = [
     items: [
       '진단 도구 Nmap 페이지 개편: 대상(IP/도메인) 입력을 화면 상단으로 옮기고 포트 전용 입력칸을 추가(쉼표로 여러 개 지정 가능), 옵션을 오픈포트 점검/인증서 점검/인프라 점검/공통 옵션 섹션으로 나누고 2~3열 그리드로 배치해 스크롤 없이 한 번에 확인 가능',
       '진단 도구 대상 입력에서 호스트/IP를 받는 명령(nmap, netcat, hydra, enum4linux, crackmapexec, ssh, ping, nslookup)은 http://·https:// 를 붙여 넣어도 자동으로 제거 -- URL을 그대로 받는 nuclei/curl/wget은 영향 없음',
+      '대상 자동 정제가 스킴 제거만 하고 끝 슬래시·경로는 남기던 문제 수정(예: 호스트 끝에 "/"가 붙어 있으면 nmap 스캔이 실패하던 case) -- 스킴 제거 뒤 첫 "/" 이후는 전부 제거',
     ],
   },
   {

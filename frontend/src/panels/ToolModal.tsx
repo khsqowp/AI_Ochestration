@@ -140,7 +140,7 @@ export function ToolModal({ tool, onClose, embedded }: { tool: CheatSheetTool; o
             <label className="cheatsheet-option cheatsheet-target">
               <span className="cheatsheet-option-body">
                 <span className="cheatsheet-option-head"><b>대상</b></span>
-                <input className="cheatsheet-option-value" value={target} onChange={event => setTarget(tool.stripUrlScheme ? event.target.value.replace(/^https?:\/\//i, '') : event.target.value)} placeholder={tool.targetPlaceholder}/>
+                <input className="cheatsheet-option-value" value={target} onChange={event => setTarget(tool.stripUrlScheme ? event.target.value.replace(/^https?:\/\//i, '').replace(/\/.*$/, '') : event.target.value)} placeholder={tool.targetPlaceholder}/>
               </span>
             </label>
             {tool.portPlaceholder && <label className="cheatsheet-option cheatsheet-target">
