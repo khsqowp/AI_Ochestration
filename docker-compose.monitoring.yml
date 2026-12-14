@@ -6,6 +6,7 @@ networks:
 volumes:
   prometheus_data:
   grafana_data:
+  loki_data:
 
 services:
   node-exporter:
@@ -53,6 +54,31 @@ services:
       - /dev/disk:/dev/disk:ro
     networks:
       - app
+
+  loki:
+    image: grafana/loki:latest
+    container_name: loki
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./monitoring/loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    command:
+      - -config.file=/etc/loki/local-config.yaml
+
+  promtail:
+    image: grafana/promtail:latest
+    container_name: promtail
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./monitoring/promtail/promtail-linuxserver.yaml:/etc/promtail/config.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    command:
+      - -config.file=/etc/promtail/config.yaml
+    depends_on:
+      - loki
 
   grafana:
     image: grafana/grafana:latest

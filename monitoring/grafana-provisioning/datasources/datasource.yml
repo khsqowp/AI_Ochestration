@@ -7,3 +7,12 @@ datasources:
     url: http://prometheus:9090/prometheus/
     isDefault: true
     editable: false
+
+  - name: Loki
+    type: loki
+    access: proxy
+    # loki runs with network_mode: host on linuxserver; grafana is bridge-networked
+    # on the app network, so it reaches loki via the bridge gateway, same as it
+    # reaches the host's own node-exporter for self-metrics.
+    url: http://172.22.0.1:3100
+    editable: false
