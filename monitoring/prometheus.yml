@@ -5,7 +5,10 @@ global:
 scrape_configs:
   - job_name: node
     static_configs:
-      - targets: ['100.67.12.32:9100']
+      # linuxserver's own node-exporter runs with network_mode: host, so it's
+      # reached via the app network's bridge gateway, not its Tailscale IP:
+      # a bridge container can't hairpin back out through tailscale0 to itself.
+      - targets: ['172.22.0.1:9100']
         labels:
           instance: linuxserver
       - targets: ['100.124.118.88:9100']
@@ -16,5 +19,6 @@ scrape_configs:
           instance: oracleserver
 
   - job_name: prometheus
+    metrics_path: /prometheus/metrics
     static_configs:
       - targets: ['localhost:9090']
