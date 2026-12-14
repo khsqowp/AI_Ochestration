@@ -2,6 +2,7 @@ apiVersion: 1
 
 datasources:
   - name: Prometheus
+    uid: "000000001" # matches the fixed datasource uid baked into the imported dashboard JSONs
     type: prometheus
     access: proxy
     url: http://prometheus:9090/prometheus/
