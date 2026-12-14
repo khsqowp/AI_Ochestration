@@ -6,7 +6,10 @@ positions:
   filename: /tmp/positions.yaml
 
 clients:
-  - url: http://100.67.12.32:3100/loki/api/v1/push
+  # NAS's Tailscale runs in userspace-networking mode (no tailscale0 device),
+  # so it can be reached over Tailscale but can't originate outbound tailnet
+  # connections itself. NAS and linuxserver share a LAN, so push over that instead.
+  - url: http://192.168.0.12:3100/loki/api/v1/push
 
 scrape_configs:
   - job_name: docker
