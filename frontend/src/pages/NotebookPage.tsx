@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import remarkBreaks from 'remark-breaks'
 import { useAppState } from '../context/AppState'
 import '../styles/notebook.css'
 
@@ -19,6 +20,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 const json = (method: string, body: object): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 const timestamp = (value: string) => new Date(value).toLocaleString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 const statusLabels: Record<Status, string> = { GOOD: '양호', VULNERABLE: '취약', REMEDIATION_REQUIRED: '재조치요청' }
+const preserveBlankLines = (text: string) => text.replace(/\n{2,}/g, match => '\n\n' + '&nbsp;\n\n'.repeat(match.length - 2))
 const draftKey = (entry: Entry) => `notebook-draft:${entry.ownerId}:${entry.id}`
 const draftContent = (entry: Entry) => JSON.stringify({ title: entry.title, status: entry.status, content: entry.content })
 const hasDraft = (entry: Entry) => { try { return sessionStorage.getItem(draftKey(entry)) !== null } catch { return false } }
@@ -222,7 +224,7 @@ export function NotebookPage() {
       </aside>
       <main className="notebook-main">{active ? <><div className="notebook-editor-head"><input className="notebook-title" aria-label="기록 제목" value={active.title} maxLength={200} readOnly={readOnly} onChange={event => edit({ title: event.target.value })}/><span className="notebook-save">{readOnly ? '읽기 전용' : saveState === 'saving' ? '저장 중…' : saveState === 'saved' ? '방금 저장됨' : saveState === 'error' ? '저장 안 됨 - 재시도 필요' : saveState === 'pending' ? '저장 대기 중…' : ''}</span></div>
         <div className="notebook-status" role="group" aria-label="진단 상태">{(Object.keys(statusLabels) as Status[]).map(status => <button key={status} type="button" className={`${status.toLowerCase()} ${active.status === status ? 'selected' : ''}`} disabled={readOnly} aria-pressed={active.status === status} onClick={() => edit({ status })}>{statusLabels[status]}</button>)}</div>
-        <div className="notebook-split"><section><h2>마크다운 편집</h2><textarea ref={textareaRef} value={active.content} readOnly={readOnly} onChange={event => edit({ content: event.target.value })} onPaste={event => void pasteImage(event)} onScroll={syncScroll('textarea')} placeholder="진단 내용을 작성하세요. 스크린샷은 이곳에 붙여넣으세요." spellCheck={false}/></section><section><h2>실시간 미리보기</h2><div className="notebook-preview" ref={previewRef} onScroll={syncScroll('preview')}><ReactMarkdown remarkPlugins={[remarkGfm]}>{active.content}</ReactMarkdown></div></section></div>
+        <div className="notebook-split"><section><h2>마크다운 편집</h2><textarea ref={textareaRef} value={active.content} readOnly={readOnly} onChange={event => edit({ content: event.target.value })} onPaste={event => void pasteImage(event)} onScroll={syncScroll('textarea')} placeholder="진단 내용을 작성하세요. 스크린샷은 이곳에 붙여넣으세요." spellCheck={false}/></section><section><h2>실시간 미리보기</h2><div className="notebook-preview" ref={previewRef} onScroll={syncScroll('preview')}><ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{preserveBlankLines(active.content)}</ReactMarkdown></div></section></div>
       </> : <div className="notebook-empty">{otherMode && !ownerId ? '사용자를 선택하세요.' : '기록을 선택하거나 새 기록을 만드세요.'}</div>}</main>
     </div>
   </div>
