@@ -866,6 +866,13 @@
 .access-maps h3 { margin:0; font-size:13px; font-weight:800; letter-spacing:.04em; color:#5b5470; text-transform:uppercase; }
 .access-maps h3 small { color:#6f6977; font-weight:600; margin-left:6px; }
 
+/* ══ 모니터링 (관리 › 모니터링) ═══════════════════════════════════════════ */
+.monitoring-intro { margin:14px 0; font-size:12px; line-height:1.6; color:#66616e; }
+.monitoring-frame { display:block; width:100%; height:min(60dvh, 520px); border:1px solid #ece9f0; border-radius:16px; background:#fff; }
+.monitoring-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.monitoring-link { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border-radius:10px; background:#f0eefb; color:#4e43a5; font-size:12px; font-weight:750; text-decoration:none; }
+.monitoring-link:hover { background:#e4e0f8; }
+
 .geo-map { position:relative; border:1px solid #e6e2ee; border-radius:16px; overflow:hidden; background:#0c0b14; }
 .geo-map svg { display:block; width:100%; height:auto; cursor:grab; touch-action:none; }
 .geo-map svg.is-dragging { cursor:grabbing; }

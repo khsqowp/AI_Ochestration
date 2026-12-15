@@ -5,6 +5,7 @@ import { UsageModal } from '../panels/UsageModal'
 import { DigestModal } from '../panels/DigestModal'
 import { AccessLogPanel } from '../panels/AccessLogPanel'
 import { CardBenefitsPanel } from '../panels/CardBenefitsPanel'
+import { MonitoringPanel } from '../panels/MonitoringPanel'
 
 const BASE = '/dashboard/admin'
 const TABS = [
@@ -14,6 +15,7 @@ const TABS = [
   { to: `${BASE}/usage`, label: '사용량·비용' },
   { to: `${BASE}/digest`, label: '다이제스트' },
   { to: `${BASE}/access`, label: '접근기록' },
+  { to: `${BASE}/monitoring`, label: '모니터링' },
 ]
 
 export function AdminPage() {
@@ -33,6 +35,7 @@ export function AdminPage() {
       <Route path="usage" element={<UsageModal embedded/>}/>
       <Route path="digest" element={<DigestModal embedded/>}/>
       <Route path="access" element={<AccessLogPanel embedded/>}/>
+      <Route path="monitoring" element={<MonitoringPanel embedded/>}/>
       <Route path="*" element={<Navigate to={`${BASE}/settings`} replace/>}/>
     </Routes>
   </div>
