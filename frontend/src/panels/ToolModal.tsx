@@ -118,6 +118,14 @@ export function ToolModal({ tool, onClose, embedded }: { tool: CheatSheetTool; o
     try { await navigator.clipboard.writeText(formatCurlCommand(text, mode)); setCopied(true) } catch { setCopied('error') }
     window.setTimeout(() => setCopied(false), 1500)
   }
+  // 목적별 권장 명령은 고정 예시 텍스트라 <TARGET>/<URL>/[SSL 적용 포트] 자리표시자를 그대로 담고 있다.
+  // 상단 "대상"/"포트" 입력칸에 값이 있으면 그 값으로 채워서 보여주고 복사한다 -- 값이 비어있으면 원문 그대로 둬서 뭘 바꿔야 하는지 계속 보이게 한다.
+  const fillQuickStart = (raw: string) => {
+    let filled = raw
+    if (tool.targetPlaceholder && target.trim()) filled = filled.replace(/<TARGET>|<URL>/g, target.trim())
+    if (tool.portPlaceholder && (values['p'] ?? '').trim()) filled = filled.replace(/\[SSL 적용 포트\]/g, values['p'].trim())
+    return filled
+  }
 
   const Builder = PAYLOAD_BUILDERS[tool.id]
   const relatedIds = ['smart-decoder', 'smart-decoder-tree', 'rainbow-crack', 'jwt-forge']
@@ -162,8 +170,8 @@ export function ToolModal({ tool, onClose, embedded }: { tool: CheatSheetTool; o
           {(CHEATSHEET_QUICK_STARTS[tool.id] ?? []).length > 0 && <section className="cheatsheet-quick-starts">
             <div><b>목적별 권장 명령</b><small>대상 값을 바꾼 뒤 복사한다. 명령 실행 전 승인 범위와 영향도를 확인한다.</small></div>
             {CHEATSHEET_QUICK_STARTS[tool.id].map(quickStart => <article key={quickStart.id}>
-              <header><div><strong>{quickStart.label}</strong><p>{quickStart.description}</p></div><button onClick={() => void copy(quickStart.command)}><Clipboard size={13}/>복사</button></header>
-              <pre>{formatCurlCommand(quickStart.command, mode)}</pre>
+              <header><div><strong>{quickStart.label}</strong><p>{quickStart.description}</p></div><button onClick={() => void copy(fillQuickStart(quickStart.command))}><Clipboard size={13}/>복사</button></header>
+              <pre>{formatCurlCommand(fillQuickStart(quickStart.command), mode)}</pre>
               <p><b>예상 결과:</b> {quickStart.expected}</p>
               <p className="cheatsheet-caution"><b>주의:</b> {quickStart.caution}</p>
             </article>)}

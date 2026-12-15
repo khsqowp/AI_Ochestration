@@ -42,6 +42,11 @@ public class AuthController {
         .body(new AuthStatus(properties.enabled(), result.user()));
   }
 
+  @PutMapping("/me")
+  public ResponseEntity<AuthService.UserProfile> updateMe(@CookieValue(value = COOKIE, required = false) String token, @Valid @RequestBody UpdateMeRequest request) {
+    return ResponseEntity.ok(service.updateProfile(token, request.displayName(), request.currentPassword(), request.newPassword()));
+  }
+
   @PostMapping("/logout")
   public ResponseEntity<Void> logout(@CookieValue(value = COOKIE, required = false) String token) {
     service.revoke(token);
@@ -68,4 +73,8 @@ public class AuthController {
   }
   record AuthStatus(boolean authenticationEnabled, AuthService.UserProfile user) {}
   record LoginRequest(@NotBlank @Size(max = 320) String id, @NotBlank @Size(max = 200) String password) {}
+  record UpdateMeRequest(
+      @NotBlank @Size(max = 120) String displayName,
+      @Size(max = 200) String currentPassword,
+      @Size(max = 200) String newPassword) {}
 }

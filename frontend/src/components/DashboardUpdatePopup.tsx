@@ -25,7 +25,7 @@ export function DashboardUpdatePopup() {
   }
 
   if (!visible || !newGroups?.length) return null
-  return <div className="dashboard-update-overlay">
+  return <div className="dashboard-update-overlay" onClick={event => { if (event.target === event.currentTarget) close() }}>
     <PanelFrame eyebrow="PRODUCT UPDATES" title="새로운 업데이트" onClose={close} className="dashboard-update-popup">
       <div className="dashboard-updates-list">
         {newGroups.map(group => <section className="dashboard-update-group" key={group.date}>
@@ -33,6 +33,7 @@ export function DashboardUpdatePopup() {
           <ul>{group.items.map(item => <li key={item}>{item}</li>)}</ul>
         </section>)}
       </div>
+      <div className="dashboard-update-footer"><button className="dashboard-update-close" onClick={close}>닫기</button></div>
     </PanelFrame>
   </div>
 }

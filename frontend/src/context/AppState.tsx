@@ -15,6 +15,7 @@ type AppStateValue = {
   loggingIn: boolean
   login: (id: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  updateSessionUser: (user: Session['user']) => void
   notices: Notice[]
   notify: (kind: Notice['kind'], message: string) => void
   dismissNotice: (id: string) => void
@@ -129,6 +130,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
     window.location.href = '/'
   }
+  const updateSessionUser = (user: Session['user']) => setSession(current => current ? { ...current, user } : current)
   const role: Role | null = session?.user?.role ?? null
   const isAdmin = role === 'ADMIN'
 
@@ -236,7 +238,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const openFileInExplorer = (path: string) => navigate('/dashboard/notes', { state: { openFile: path } })
 
   const value: AppStateValue = {
-    session, sessionChecked, sessionError, role, isAdmin, loginError, loggingIn, login, logout,
+    session, sessionChecked, sessionError, role, isAdmin, loginError, loggingIn, login, logout, updateSessionUser,
     notices, notify, dismissNotice, todos,
     recentTasks, taskTracks, activeTask, setActiveTask, taskEvents, setTaskEvents,
     chatInput, setChatInput, taskDomain, setTaskDomain, chatError, uploading,

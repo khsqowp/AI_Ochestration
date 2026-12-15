@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
-import { Bot, LogOut } from 'lucide-react'
+import { Bot, LogOut, User } from 'lucide-react'
 import { useAppState } from '../context/AppState'
 import { NotificationStack } from '../components/shared'
 import { TodoFloating } from '../components/Todo'
@@ -38,10 +38,13 @@ export function AppShell() {
       <div className="topbar-right">
         {updateAvailable && <button className="update-banner" onClick={() => window.location.reload()}>새 버전 있음 · 새로고침</button>}
         <FeedbackNotificationBell/>
-        <span className={`topbar-account ${budgetExceeded ? 'budget-exceeded' : ''}`}>
-          <span className="online-dot"/>{session?.user?.displayName ?? '연결 중'}
-          <small>{isAdmin ? (budgetExceeded ? '⚠ 예산 초과' : '관리자') : '사용자'}</small>
-        </span>
+        <Link to="/dashboard/mypage" className={`topbar-account ${budgetExceeded ? 'budget-exceeded' : ''}`} title="마이페이지">
+          <User size={16} className="topbar-account-avatar"/>
+          <span className="topbar-account-text">
+            <span className="online-dot"/>{session?.user?.displayName ?? '연결 중'}
+            <small>{isAdmin ? (budgetExceeded ? '⚠ 예산 초과' : '관리자') : '사용자'}</small>
+          </span>
+        </Link>
         <button className="icon-button" onClick={logout} title="로그아웃"><LogOut size={17}/></button>
       </div>
     </header>

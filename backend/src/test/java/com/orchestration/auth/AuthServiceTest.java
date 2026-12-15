@@ -16,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
@@ -96,5 +97,58 @@ class AuthServiceTest {
   @Test
   void validate_tamperedToken_isRejected() {
     assertThat(service.validate("not-a-real-jwt")).isEmpty();
+  }
+
+  private String activeSessionToken(AppUser user) {
+    String jti = "jti-" + UUID.randomUUID();
+    when(sessions.findByToken(jti)).thenReturn(Optional.of(new UserSession(user, jti, Instant.now().plus(1, ChronoUnit.DAYS))));
+    return jwt.issue(user.getId(), user.getEmail(), user.getRole(), jti);
+  }
+
+  @Test
+  void updateProfile_changesDisplayNameWithoutTouchingPassword() {
+    AppUser user = admin("correct-password");
+    String token = activeSessionToken(user);
+    when(users.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+    var profile = service.updateProfile(token, "New Name", null, null);
+
+    assertThat(profile.displayName()).isEqualTo("New Name");
+    assertThat(encoder.matches("correct-password", user.getPasswordHash())).isTrue();
+  }
+
+  @Test
+  void updateProfile_passwordChangeWithWrongCurrentPassword_isRejected() {
+    AppUser user = admin("correct-password");
+    String token = activeSessionToken(user);
+
+    assertThatThrownBy(() -> service.updateProfile(token, "Admin", "wrong-password", "new-password-123"))
+        .isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void updateProfile_newPasswordTooShort_isRejected() {
+    AppUser user = admin("correct-password");
+    String token = activeSessionToken(user);
+
+    assertThatThrownBy(() -> service.updateProfile(token, "Admin", "correct-password", "short"))
+        .isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void updateProfile_validCurrentPassword_updatesHash() {
+    AppUser user = admin("correct-password");
+    String token = activeSessionToken(user);
+    when(users.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+    service.updateProfile(token, "Admin", "correct-password", "brand-new-password");
+
+    assertThat(encoder.matches("brand-new-password", user.getPasswordHash())).isTrue();
+  }
+
+  @Test
+  void updateProfile_noSession_isUnauthorized() {
+    assertThatThrownBy(() -> service.updateProfile("not-a-real-jwt", "Name", null, null))
+        .isInstanceOf(ResponseStatusException.class);
   }
 }

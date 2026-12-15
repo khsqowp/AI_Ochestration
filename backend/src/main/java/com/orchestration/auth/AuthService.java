@@ -6,9 +6,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.Optional;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthService {
@@ -64,6 +66,25 @@ public class AuthService {
     Claims claims = jwt.parse(token).orElse(null);
     if (claims == null) return Optional.empty();
     return sessions.findByToken(claims.getId()).filter(UserSession::isActive).map(session -> UserProfile.from(session.getUser()));
+  }
+
+  /** Self-service profile edit — the authenticated user changes their own display name and/or password.
+   * Role is never touched here; only {@link UserAdminService} (ADMIN-only) can change roles. */
+  @Transactional
+  public UserProfile updateProfile(String token, String displayName, String currentPassword, String newPassword) {
+    Claims claims = token == null ? null : jwt.parse(token).orElse(null);
+    UserSession session = claims == null ? null : sessions.findByToken(claims.getId()).filter(UserSession::isActive).orElse(null);
+    if (session == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "인증이 필요합니다.");
+    AppUser user = session.getUser();
+    if (displayName != null && !displayName.isBlank()) user.setDisplayName(displayName.trim());
+    if (newPassword != null && !newPassword.isBlank()) {
+      if (newPassword.length() < 8) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "새 비밀번호는 8자 이상이어야 합니다.");
+      if (user.getPasswordHash() != null && (currentPassword == null || !encoder.matches(currentPassword, user.getPasswordHash()))) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 비밀번호가 올바르지 않습니다.");
+      }
+      user.setPasswordHash(encoder.encode(newPassword));
+    }
+    return UserProfile.from(users.save(user));
   }
 
   @Transactional

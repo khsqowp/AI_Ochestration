@@ -17,6 +17,7 @@ import { NotesPage } from './pages/NotesPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { DebatePage } from './pages/DebatePage'
 import { FeedbackPage } from './pages/FeedbackPage'
+import { MyPage } from './pages/MyPage'
 
 const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage').then(m => ({ default: m.DiagnosticsPage })))
 const DiagToolPage = lazy(() => import('./pages/DiagToolPage').then(m => ({ default: m.DiagToolPage })))
@@ -55,6 +56,7 @@ export function App() {
               <Route path="diag/:toolId" element={<DiagToolPage/>}/>
               <Route path="notebook" element={<NotebookPage/>}/>
               <Route path="feedback" element={<FeedbackPage/>}/>
+              <Route path="mypage" element={<MyPage/>}/>
               <Route element={<RequireAdmin/>}>
                 <Route path="archive" element={<ArchivePage/>}/>
                 <Route path="archive/:archiveId" element={<ArchiveDetailPage/>}/>
