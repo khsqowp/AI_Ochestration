@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkBreaks from 'remark-breaks'
+import JSZip from 'jszip'
 import { useAppState } from '../context/AppState'
 import '../styles/notebook.css'
 
@@ -21,6 +22,15 @@ const json = (method: string, body: object): RequestInit => ({ method, headers: 
 const timestamp = (value: string) => new Date(value).toLocaleString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 const statusLabels: Record<Status, string> = { GOOD: '양호', VULNERABLE: '취약', REMEDIATION_REQUIRED: '재조치요청' }
 const preserveBlankLines = (text: string) => text.replace(/\n{2,}/g, match => '\n\n' + '&nbsp;\n\n'.repeat(match.length - 2))
+const slugify = (title: string) => title.trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, ' ').slice(0, 80) || 'notebook'
+const extFromContentType = (type: string) => (type.includes('png') ? 'png' : type.includes('jpeg') || type.includes('jpg') ? 'jpg' : type.includes('gif') ? 'gif' : type.includes('webp') ? 'webp' : 'png')
+const downloadBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url; anchor.download = filename
+  document.body.appendChild(anchor); anchor.click(); anchor.remove()
+  URL.revokeObjectURL(url)
+}
 const draftKey = (entry: Entry) => `notebook-draft:${entry.ownerId}:${entry.id}`
 const draftContent = (entry: Entry) => JSON.stringify({ title: entry.title, status: entry.status, content: entry.content })
 const hasDraft = (entry: Entry) => { try { return sessionStorage.getItem(draftKey(entry)) !== null } catch { return false } }
@@ -193,6 +203,28 @@ export function NotebookPage() {
       textareaRef.current?.focus()
     } catch { setError('이미지를 업로드하지 못했습니다.') }
   }
+  // 이미지가 "/api/notebook/images/{id}"처럼 인증 필요한 사이트 내부 주소를 참조하므로, 그대로 .md만
+  // 내보내면 VSCode 등 로컬 에디터에서 이미지가 깨진다. 이미지가 있으면 실제 파일을 내려받아 zip으로
+  // 묶고 상대경로(images/...)로 바꿔서 어디서 열어도(수정 포함) 보이게 한다.
+  const exportMarkdown = async (entry: Entry) => {
+    const name = slugify(entry.title)
+    const imageUrls = Array.from(new Set(Array.from(entry.content.matchAll(/!\[[^\]]*]\((\/api\/notebook\/images\/[^)\s]+)\)/g), match => match[1])))
+    if (imageUrls.length === 0) { downloadBlob(new Blob([entry.content], { type: 'text/markdown;charset=utf-8' }), `${name}.md`); return }
+    try {
+      const zip = new JSZip()
+      let content = entry.content
+      for (const [index, url] of imageUrls.entries()) {
+        const response = await fetch(url, { credentials: 'include' })
+        if (!response.ok) continue
+        const blob = await response.blob()
+        const relativePath = `images/img-${index + 1}.${extFromContentType(blob.type)}`
+        zip.file(relativePath, blob)
+        content = content.split(url).join(relativePath)
+      }
+      zip.file(`${name}.md`, content)
+      downloadBlob(await zip.generateAsync({ type: 'blob' }), `${name}.zip`)
+    } catch { setError('MD 내보내기에 실패했습니다.') }
+  }
   // 왼쪽(마크다운)과 오른쪽(미리보기) 스크롤 비율을 맞춰서, 내용이 길어져도 각 패널을
   // 따로 스크롤해서 맞춰볼 필요가 없게 한다. 프로그램적으로 맞춘 스크롤이 반대쪽
   // 핸들러를 다시 건드리지 않도록 scrollSyncSourceRef로 한쪽만 반응하게 막는다.
@@ -222,7 +254,8 @@ export function NotebookPage() {
           <div className="notebook-list-row"><button className="notebook-open" onClick={() => openEntry(entry)}><strong>{entry.title}</strong><small>{timestamp(entry.updatedAt)}</small></button><button className="notebook-expand" aria-label={`${entry.title} 미리보기 ${expanded.includes(entry.id) ? '접기' : '펼치기'}`} aria-expanded={expanded.includes(entry.id)} onClick={() => setExpanded(previous => previous.includes(entry.id) ? previous.filter(id => id !== entry.id) : [...previous, entry.id])}>{expanded.includes(entry.id) ? '▴' : '▾'}</button>{!readOnly && !otherMode && <button className="notebook-delete" aria-label={`${entry.title} 삭제`} onClick={() => void remove(entry)}>×</button>}</div>
           {expanded.includes(entry.id) && <p className="notebook-excerpt">{entry.content.trim().slice(0, 110) || '내용이 없습니다.'}</p>}</div>)}
       </aside>
-      <main className="notebook-main">{active ? <><div className="notebook-editor-head"><input className="notebook-title" aria-label="기록 제목" value={active.title} maxLength={200} readOnly={readOnly} onChange={event => edit({ title: event.target.value })}/><span className="notebook-save">{readOnly ? '읽기 전용' : saveState === 'saving' ? '저장 중…' : saveState === 'saved' ? '방금 저장됨' : saveState === 'error' ? '저장 안 됨 - 재시도 필요' : saveState === 'pending' ? '저장 대기 중…' : ''}</span></div>
+      <main className="notebook-main">{active ? <><div className="notebook-editor-head"><input className="notebook-title" aria-label="기록 제목" value={active.title} maxLength={200} readOnly={readOnly} onChange={event => edit({ title: event.target.value })}/><span className="notebook-save">{readOnly ? '읽기 전용' : saveState === 'saving' ? '저장 중…' : saveState === 'saved' ? '방금 저장됨' : saveState === 'error' ? '저장 안 됨 - 재시도 필요' : saveState === 'pending' ? '저장 대기 중…' : ''}</span>
+        <div className="notebook-export-group"><button type="button" className="notebook-export" onClick={() => void exportMarkdown(active)}>MD로 저장</button><button type="button" className="notebook-export" onClick={() => window.print()}>PDF로 저장</button></div></div>
         <div className="notebook-status" role="group" aria-label="진단 상태">{(Object.keys(statusLabels) as Status[]).map(status => <button key={status} type="button" className={`${status.toLowerCase()} ${active.status === status ? 'selected' : ''}`} disabled={readOnly} aria-pressed={active.status === status} onClick={() => edit({ status })}>{statusLabels[status]}</button>)}</div>
         <div className="notebook-split"><section><h2>마크다운 편집</h2><textarea ref={textareaRef} value={active.content} readOnly={readOnly} onChange={event => edit({ content: event.target.value })} onPaste={event => void pasteImage(event)} onScroll={syncScroll('textarea')} placeholder="진단 내용을 작성하세요. 스크린샷은 이곳에 붙여넣으세요." spellCheck={false}/></section><section><h2>실시간 미리보기</h2><div className="notebook-preview" ref={previewRef} onScroll={syncScroll('preview')}><ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{preserveBlankLines(active.content)}</ReactMarkdown></div></section></div>
       </> : <div className="notebook-empty">{otherMode && !ownerId ? '사용자를 선택하세요.' : '기록을 선택하거나 새 기록을 만드세요.'}</div>}</main>
