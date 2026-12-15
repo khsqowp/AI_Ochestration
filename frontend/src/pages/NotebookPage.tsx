@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkBreaks from 'remark-breaks'
+import JSZip from 'jszip'
 import { useAppState } from '../context/AppState'
 import '../styles/notebook.css'
 
@@ -22,6 +23,7 @@ const timestamp = (value: string) => new Date(value).toLocaleString('ko-KR', { y
 const statusLabels: Record<Status, string> = { GOOD: '양호', VULNERABLE: '취약', REMEDIATION_REQUIRED: '재조치요청' }
 const preserveBlankLines = (text: string) => text.replace(/\n{2,}/g, match => '\n\n' + '&nbsp;\n\n'.repeat(match.length - 2))
 const slugify = (title: string) => title.trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, ' ').slice(0, 80) || 'notebook'
+const extFromContentType = (type: string) => (type.includes('png') ? 'png' : type.includes('jpeg') || type.includes('jpg') ? 'jpg' : type.includes('gif') ? 'gif' : type.includes('webp') ? 'webp' : 'png')
 const downloadBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
@@ -202,14 +204,17 @@ export function NotebookPage() {
     } catch { setError('이미지를 업로드하지 못했습니다.') }
   }
   // 이미지가 "/api/notebook/images/{id}"처럼 인증 필요한 사이트 내부 주소를 참조하므로, 그대로 .md만
-  // 내보내면 다른 곳에서 열었을 때 이미지가 안 보인다. base64로 파일 안에 그대로 넣어서 .md 파일
-  // 하나만 있어도(폴더 분리 없이) 어디서 열든 이미지가 바로 보이게 한다.
+  // 내보내면 다른 곳에서 열었을 때 이미지가 안 보인다. 이미지가 있으면 zip으로 묶어서 (1) .md 안에는
+  // base64로 박아넣어 파일 하나만 열어도 바로 보이게 하고, (2) images/ 폴더에 원본 파일도 같이 넣어서
+  // 필요하면 그 원본을 직접 꺼내 쓰거나 수정할 수 있게 한다.
   const exportMarkdown = async (entry: Entry) => {
     const name = slugify(entry.title)
     const imageUrls = Array.from(new Set(Array.from(entry.content.matchAll(/!\[[^\]]*]\((\/api\/notebook\/images\/[^)\s]+)\)/g), match => match[1])))
-    let content = entry.content
+    if (imageUrls.length === 0) { downloadBlob(new Blob([entry.content], { type: 'text/markdown;charset=utf-8' }), `${name}.md`); return }
     try {
-      for (const url of imageUrls) {
+      const zip = new JSZip()
+      let content = entry.content
+      for (const [index, url] of imageUrls.entries()) {
         const response = await fetch(url, { credentials: 'include' })
         if (!response.ok) continue
         const blob = await response.blob()
@@ -219,10 +224,12 @@ export function NotebookPage() {
           reader.onerror = () => reject(reader.error)
           reader.readAsDataURL(blob)
         })
+        zip.file(`images/img-${index + 1}.${extFromContentType(blob.type)}`, blob)
         content = content.split(url).join(dataUrl)
       }
-    } catch { setError('MD 내보내기에 실패했습니다.'); return }
-    downloadBlob(new Blob([content], { type: 'text/markdown;charset=utf-8' }), `${name}.md`)
+      zip.file(`${name}.md`, content)
+      downloadBlob(await zip.generateAsync({ type: 'blob' }), `${name}.zip`)
+    } catch { setError('MD 내보내기에 실패했습니다.') }
   }
   const exportPdf = (entry: Entry) => {
     const previousTitle = document.title
