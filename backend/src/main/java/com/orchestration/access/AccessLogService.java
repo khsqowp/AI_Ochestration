@@ -1,11 +1,13 @@
 package com.orchestration.access;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -19,10 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccessLogService {
   private static final Logger log = LoggerFactory.getLogger(AccessLogService.class);
   private static final long MAX_TABLE_SIZE_BYTES = 1_073_741_824L;
+  private static final Duration SUMMARY_TTL = Duration.ofSeconds(30);
 
   private final AccessEventRepository events;
   private final IpLocationRepository locations;
   private final GeoLocator geo;
+  private final AtomicReference<CachedSummary> summaryCache = new AtomicReference<>();
 
   AccessLogService(AccessEventRepository events, IpLocationRepository locations, GeoLocator geo) {
     this.events = events;
@@ -50,8 +54,17 @@ public class AccessLogService {
                     String source, String userEmail, String userDisplayName,
                     String cfLat, String cfLon, String cfCity, String cfRegion, String cfCountry) {}
 
+  /** Admin panel polls this; the full-table aggregates are the cost, so reuse the last result for 30s. */
   @Transactional(readOnly = true)
   public Summary summary() {
+    CachedSummary cached = summaryCache.get();
+    if (cached != null && cached.at().plus(SUMMARY_TTL).isAfter(Instant.now())) return cached.value();
+    Summary fresh = computeSummary();
+    summaryCache.set(new CachedSummary(Instant.now(), fresh));
+    return fresh;
+  }
+
+  private Summary computeSummary() {
     Map<String, IpLocation> locByIp = locations.findAll().stream()
         .collect(Collectors.toMap(IpLocation::getIp, Function.identity(), (a, b) -> a));
 
@@ -130,4 +143,6 @@ public class AccessLogService {
   public record UserSummary(String email, String displayName, long hits, Instant lastSeen) {}
 
   public record Summary(List<Point> points, List<Recent> recent, List<UserSummary> users, Stats stats) {}
+
+  private record CachedSummary(Instant at, Summary value) {}
 }

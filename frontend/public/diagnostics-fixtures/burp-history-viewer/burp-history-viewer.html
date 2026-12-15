@@ -221,7 +221,8 @@ offlineDownload.textContent='폐쇄망 HTML 다운로드'; $('drop').prepend(off
 function normalizePath(raw) { return raw.split('?')[0].split('#')[0].replace(/^\/+/, ''); }
 const field = (item, name) => Array.from(item.children).find(el => el.tagName === name);
 const value = (item, name) => field(item, name)?.textContent?.trim() || '';
-let items = [], filtered = [], paths = [], page = 0, selected = null, loadVersion = 0, seqCounter = 0;
+let items = [], filtered = [], page = 0, selected = null, loadVersion = 0, seqCounter = 0;
+let pathSet = new Set(), sortedPathsCache = null;
 const HIGHLIGHT_COLORS={red:'#fde2e1',orange:'#ffe8cc',yellow:'#fff6cc',green:'#def2e3',cyan:'#d9f5f5',blue:'#dde8fc',pink:'#fbdfee',purple:'#ebe0fb',gray:'#e6e6ea'};
 const PAGE_SIZE = 200, DB_NAME = 'burp-history-viewer', DB_STORE = 'history-items';
 let dbReady = Promise.resolve();
@@ -493,21 +494,25 @@ function applyFilters() {
   else if ($('status').textContent.startsWith('Bambda 필터 오류:')) $('status').textContent = '';
   page = 0; renderRows();
 }
-function refreshDerivedState() {
-  paths = [...new Set(items.map(item => normalizePath(item.path)).filter(Boolean))].sort((a,b) => {
+// 정렬된 경로 목록은 경로 대화상자·복사·다운로드에서만 쓰이므로 처음 필요할 때 계산하고, 항목이 바뀌면 refreshDerivedState에서 버린다.
+function getSortedPaths() {
+  if (!sortedPathsCache) sortedPathsCache = [...pathSet].sort((a,b) => {
     // Python sorted() compares Unicode code points, including supplementary characters.
     const x = Array.from(a, c => c.codePointAt(0)), y = Array.from(b, c => c.codePointAt(0));
     for (let i=0;i<Math.min(x.length,y.length);i++) if(x[i]!==y[i]) return x[i]-y[i];
     return x.length-y.length;
   });
+  return sortedPathsCache;
+}
+function refreshDerivedState() {
+  pathSet = new Set(items.map(item => normalizePath(item.path)).filter(Boolean)); sortedPathsCache = null;
   const counts = new Map(); for (const item of items) counts.set(item.status,(counts.get(item.status)||0)+1);
-  $('summary').textContent = items.length ? `총 요청 ${items.length}개 · 고유 경로 ${paths.length}개 · 상태: ${Array.from(counts,([code,count]) => `${code} ${count}개`).join(', ') || '없음'}` : 'XML 파일을 불러오세요.';
+  $('summary').textContent = items.length ? `총 요청 ${items.length}개 · 고유 경로 ${pathSet.size}개 · 상태: ${Array.from(counts,([code,count]) => `${code} ${count}개`).join(', ') || '없음'}` : 'XML 파일을 불러오세요.';
   $('filter').replaceChildren(new Option('전체','')); for (const code of [...counts.keys()].sort()) $('filter').add(new Option(code,code));
   const mimes = [...new Set(items.map(item => item.mime))].sort();
   $('mimeFilters').replaceChildren(...mimes.map(mime => { const label = document.createElement('label'), input = document.createElement('input'); input.type = 'checkbox'; input.value = mime; input.checked = true; label.append(input, document.createTextNode(mime)); return label; }));
-  $('paths').textContent = paths.join('\n');
-  $('pathsBtn').textContent = `경로 목록 (${paths.length})`;
-  $('copy').disabled = $('download').disabled = paths.length === 0;
+  $('pathsBtn').textContent = `경로 목록 (${pathSet.size})`;
+  $('copy').disabled = $('download').disabled = pathSet.size === 0;
   applyFilters();
 }
 // 증거 기록용 fire-and-forget 전송 -- 뷰어 자체 동작(파싱/표시)과 완전히 분리되어 있어 실패해도
@@ -546,14 +551,20 @@ async function loadText(text, sourceLabel, version) {
     if (version !== loadVersion) return 0;
     const parsed = parseHistory(text, sourceLabel);
     const byKey = new Map(items.map(item => [item.dedupeKey, item]));
+    // IndexedDB에는 새 항목과 실제로 값이 바뀐 항목만 다시 쓴다 -- 같은 파일을 재업로드해도 전체를 재저장하지 않는다.
+    const dirty = new Set();
     for (const incoming of parsed) {
       const previous = byKey.get(incoming.dedupeKey);
-      if (previous) Object.assign(previous, incoming, { seq:previous.seq, _el:undefined, searchText:undefined, _title:undefined, _cookieNames:undefined, _responseHash:undefined });
-      else { incoming.seq = ++seqCounter; byKey.set(incoming.dedupeKey, incoming); }
+      if (previous) {
+        if (!Object.keys(incoming).some(key => previous[key] !== incoming[key])) continue;
+        Object.assign(previous, incoming, { seq:previous.seq, _el:undefined, searchText:undefined, _title:undefined, _cookieNames:undefined, _responseHash:undefined });
+        dirty.add(previous);
+      }
+      else { incoming.seq = ++seqCounter; byKey.set(incoming.dedupeKey, incoming); dirty.add(incoming); }
     }
     items = [...byKey.values()].sort((a,b) => a.seq-b.seq); selected = null; $('detail').hidden = true;
     $('search').value = ''; refreshDerivedState();
-    try { await dbPutAll(items); } catch {}
+    try { if (dirty.size) await dbPutAll([...dirty]); } catch {}
     return parsed.length;
   } catch (error) { if (version !== loadVersion) return 0; throw error; }
 }
@@ -739,7 +750,7 @@ $('inspect').addEventListener('click', () => { if(serverMode){refreshServerSourc
 $('selectAllFiles').addEventListener('click', () => $('fileGroups').querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = true; }));
 $('deselectAllFiles').addEventListener('click', () => $('fileGroups').querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = false; }));
 $('closeFileDialog').addEventListener('click', () => $('fileDialog').close());
-$('pathsBtn').addEventListener('click', () => $('pathsDialog').showModal());
+$('pathsBtn').addEventListener('click', () => { $('paths').textContent = getSortedPaths().join('\n'); $('pathsDialog').showModal(); });
 $('closePathsDialog').addEventListener('click', () => $('pathsDialog').close());
 let deleteFilesArmed = false, deleteFilesArmTimer = null;
 $('deleteFiles').addEventListener('click', async () => {
@@ -782,7 +793,8 @@ $('drop').addEventListener('dragleave', () => $('drop').classList.remove('drag')
 $('drop').addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('drag'); serverMode ? uploadToServer(e.dataTransfer.files) : loadFiles(e.dataTransfer.files); });
 // 검색어/정규식 토글이 바뀌면 목록 필터뿐 아니라, 열려 있는 상세 패널의 하이라이트도 같이 갱신한다.
 function onSearchChange() { if (serverMode) return; applyFilters(); if (!$('detail').hidden) renderDetail(); }
-$('search').addEventListener('input',onSearchChange); $('searchRegex').addEventListener('change',onSearchChange); $('searchCase').addEventListener('change',onSearchChange); $('filter').addEventListener('change',applyFilters);
+function debounce(fn, ms) { let timer; return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); }; }
+$('search').addEventListener('input',debounce(onSearchChange,200)); $('searchRegex').addEventListener('change',onSearchChange); $('searchCase').addEventListener('change',onSearchChange); $('filter').addEventListener('change',applyFilters);
 $('mimeFilters').addEventListener('change',applyFilters); $('statusCategories').addEventListener('change',applyFilters); $('hiddenExtensions').addEventListener('input',applyFilters);
 $('prev').addEventListener('click', () => { if(serverMode){serverPage--;loadServerItems();} else {page--;renderRows();} }); $('next').addEventListener('click', () => { if(serverMode){serverPage++;loadServerItems();} else {page++;renderRows();} });
 document.querySelectorAll('thead th').forEach((th, index) => {
@@ -836,8 +848,8 @@ function applyColumnWidths() {
 applyColumnWidths();
 new ResizeObserver(applyColumnWidths).observe($('historyTable').parentElement);
 for (const name of ['request','response']) $(name+'Mode').addEventListener('change',renderDetail);
-const wordlist = () => paths.join('\n')+'\n';
-const clipboardWordlist = () => paths.join('\r\n')+'\r\n';
+const wordlist = () => getSortedPaths().join('\n')+'\n';
+const clipboardWordlist = () => getSortedPaths().join('\r\n')+'\r\n';
 $('copy').addEventListener('click', async () => {
   let copied = false;
   try {

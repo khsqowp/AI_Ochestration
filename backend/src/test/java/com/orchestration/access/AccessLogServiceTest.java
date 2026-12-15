@@ -64,6 +64,20 @@ class AccessLogServiceTest {
   }
 
   @Test
+  void summary_reusesCachedResultWithinTtl() {
+    when(locations.findAll()).thenReturn(List.of());
+    when(events.aggregateByIp()).thenReturn(List.of());
+    when(events.findAllByOrderByTsDesc(any())).thenReturn(List.of());
+    when(events.aggregateByUser()).thenReturn(List.of());
+
+    var service = service();
+    service.summary();
+    service.summary();
+
+    verify(events, times(1)).aggregateByIp();
+  }
+
+  @Test
   void activityByUser_returnsOnlyThatAccountsEvents() {
     when(locations.findAll()).thenReturn(List.of());
     AccessEvent theirs = new AccessEvent("9.9.9.9", "GET", "/api/tasks", 200, "ua", true, "api",

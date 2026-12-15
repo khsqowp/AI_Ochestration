@@ -16,6 +16,7 @@ import java.util.UUID;
 @Table(name = "access_event", indexes = {
     @Index(name = "idx_access_event_ts", columnList = "ts"),
     @Index(name = "idx_access_event_ip", columnList = "ip"),
+    @Index(name = "idx_access_event_user_email_ts", columnList = "user_email, ts"),
 })
 public class AccessEvent {
   @Id @GeneratedValue(strategy = GenerationType.UUID) private UUID id;

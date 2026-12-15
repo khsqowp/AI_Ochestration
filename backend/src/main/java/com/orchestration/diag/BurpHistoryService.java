@@ -264,15 +264,19 @@ class BurpHistoryService {
     catch (NoSuchFileException ignored) { }
     catch (IOException | UncheckedIOException e) { log.warn("burp_history_upload_delete_failed source={}", id, e); }
   }
-  Page<BurpHistoryItem> search(UUID user, int page, int size, String host, String method, String status, String mime,
+  /** List-row projection: selects only the columns the list API returns, never the MEDIUMTEXT body_text. */
+  record ItemRow(UUID id, UUID sourceId, String host, String method, String url, String path, boolean hasParams, String statusCode,
+      Long responseLength, String mimeType, String extension, String protocol, String ip, String comment, String highlightColor, String capturedAt,
+      Long requestSize, Long responseSize, String responseBodyRef) {}
+  Page<ItemRow> search(UUID user, int page, int size, String host, String method, String status, String mime,
       String extension, String protocol, UUID sourceId, String q, boolean regex, String sort) {
     return search(user,page,size,host,method,status,mime,extension,protocol,sourceId,q,null,regex,sort);
   }
-  Page<BurpHistoryItem> search(UUID user, int page, int size, String host, String method, String status, String mime,
+  Page<ItemRow> search(UUID user, int page, int size, String host, String method, String status, String mime,
       String extension, String protocol, UUID sourceId, String q, String bodyQ, boolean regex, String sort) {
     return search(user,page,size,host,method,status,mime,extension,protocol,sourceId,q,bodyQ,regex,sort,null,null);
   }
-  Page<BurpHistoryItem> search(UUID user, int page, int size, String host, String method, String status, String mime,
+  Page<ItemRow> search(UUID user, int page, int size, String host, String method, String status, String mime,
       String extension, String protocol, UUID sourceId, String q, String bodyQ, boolean regex, String sort,
       Boolean hasNote, Boolean hasHighlight) {
     Map<String,String> allowed = Map.ofEntries(Map.entry("host","host"), Map.entry("method","method"), Map.entry("url","url"),
@@ -312,7 +316,8 @@ class BurpHistoryService {
       }
       return cb.and(p.toArray(Predicate[]::new));
     };
-    try { return items.findAll(spec, PageRequest.of(Math.max(0,page),Math.max(1,Math.min(size,500)),order)); }
+    Pageable pageable = PageRequest.of(Math.max(0,page),Math.max(1,Math.min(size,500)),order);
+    try { return items.findBy(spec, q2 -> q2.as(ItemRow.class).page(pageable)); }
     catch (DataAccessException error) { if (regex) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"정규식이 올바르지 않습니다.",error); throw error; }
   }
   private interface FulltextLookup { List<byte[]> apply(String user, String query); }

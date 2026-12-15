@@ -10,7 +10,7 @@ import org.springframework.data.domain.PageRequest;
 
 class BurpHistoryTextSearchTest {
   private static BurpHistoryService serviceWith(BurpHistoryItemRepository items, BurpHistorySourceRepository sources) {
-    when(items.findAll(any(org.springframework.data.jpa.domain.Specification.class),any(PageRequest.class)))
+    when(items.findBy(any(org.springframework.data.jpa.domain.Specification.class),any()))
         .thenReturn(new PageImpl<>(List.of()));
     return new BurpHistoryService(sources,mock(BurpHistoryStorageGuardRepository.class),mock(com.orchestration.auth.AppUserRepository.class),items,null,new BurpHistorySourceStatusWriter(sources),new FileProperties("/tmp","",1));
   }

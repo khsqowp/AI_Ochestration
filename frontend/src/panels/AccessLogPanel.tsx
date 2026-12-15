@@ -19,7 +19,20 @@ export function AccessLogPanel({ onClose, embedded }: { onClose?: () => void; em
       .then((d: AccessLogSummary) => { setData(d); setErr(false) })
       .catch(() => setErr(true))
   }
-  useEffect(() => { load(); const t = window.setInterval(load, 30_000); return () => window.clearInterval(t) }, [])
+  // 탭이 숨겨진 동안에는 폴링을 멈추고, 다시 보이면 즉시 한 번 갱신한 뒤 30초 주기로 재개한다.
+  useEffect(() => {
+    let t: number | undefined
+    const start = () => { if (t === undefined) t = window.setInterval(load, 30_000) }
+    const stop = () => { if (t !== undefined) { window.clearInterval(t); t = undefined } }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') { stop(); return }
+      load(); start()
+    }
+    load()
+    if (document.visibilityState !== 'hidden') start()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => { document.removeEventListener('visibilitychange', onVisibility); stop() }
+  }, [])
 
   // 계정을 고르면 그 계정의 활동만 최신순으로 불러온다 -- 목록은 위 30초 폴링을 타지 않고 고를 때만.
   useEffect(() => {
