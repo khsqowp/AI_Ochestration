@@ -7,6 +7,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.transaction.annotation.Transactional;
 
 interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> {
   List<AccessEvent> findAllByOrderByTsDesc(Pageable pageable);
@@ -23,30 +25,49 @@ interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> {
   @Query("select distinct e.ip from AccessEvent e where e.ip not in (select l.ip from IpLocation l)")
   List<String> findIpsWithoutLocation();
 
-  @Query("""
-      select e.ip as ip, count(e) as hits, max(e.ts) as lastSeen,
-             sum(case when e.hadSession = true then 1 else 0 end) as sessionHits
-      from AccessEvent e group by e.ip""")
-  List<IpAggregate> aggregateByIp();
+}
 
-  @Query("""
-      select e.userEmail as email, e.userDisplayName as displayName, count(e) as hits, max(e.ts) as lastSeen
-      from AccessEvent e where e.userEmail is not null group by e.userEmail, e.userDisplayName""")
-  List<UserAggregate> aggregateByUser();
+interface AccessIpStatsRepository extends JpaRepository<AccessIpStats, String> {
+  @Modifying
+  @Transactional
+  @Query(value = "INSERT INTO access_ip_stats (ip, hits, session_hits, last_seen) VALUES (:ip, 1, :sessionHit, :ts) "
+      + "ON DUPLICATE KEY UPDATE hits = hits + 1, session_hits = session_hits + :sessionHit, last_seen = GREATEST(last_seen, :ts)", nativeQuery = true)
+  void upsert(@Param("ip") String ip, @Param("sessionHit") int sessionHit, @Param("ts") Instant ts);
 
-  interface IpAggregate {
-    String getIp();
-    long getHits();
-    Instant getLastSeen();
-    long getSessionHits();
-  }
+  @Modifying
+  @Transactional
+  @Query(value = "UPDATE access_ip_stats SET hits = hits - :hits, session_hits = session_hits - :sessionHits WHERE ip = :ip", nativeQuery = true)
+  void decrement(@Param("ip") String ip, @Param("hits") long hits, @Param("sessionHits") long sessionHits);
 
-  interface UserAggregate {
-    String getEmail();
-    String getDisplayName();
-    long getHits();
-    Instant getLastSeen();
-  }
+  @Modifying
+  @Transactional
+  @Query(value = "DELETE FROM access_ip_stats WHERE hits <= 0", nativeQuery = true)
+  void deleteExhausted();
+}
+
+interface AccessUserStatsRepository extends JpaRepository<AccessUserStats, String> {
+  @Modifying
+  @Transactional
+  @Query(value = "INSERT INTO access_user_stats (user_email, display_name, hits, last_seen) VALUES (:email, :displayName, 1, :ts) "
+      + "ON DUPLICATE KEY UPDATE hits = hits + 1, display_name = :displayName, last_seen = GREATEST(last_seen, :ts)", nativeQuery = true)
+  void upsert(@Param("email") String email, @Param("displayName") String displayName, @Param("ts") Instant ts);
+
+  @Modifying
+  @Transactional
+  @Query(value = "UPDATE access_user_stats SET hits = hits - :hits WHERE user_email = :email", nativeQuery = true)
+  void decrement(@Param("email") String email, @Param("hits") long hits);
+
+  @Modifying
+  @Transactional
+  @Query(value = "DELETE FROM access_user_stats WHERE hits <= 0", nativeQuery = true)
+  void deleteExhausted();
+}
+
+interface AccessTotalStatsRepository extends JpaRepository<AccessTotalStats, Byte> {
+  @Modifying
+  @Transactional
+  @Query(value = "INSERT INTO access_total_stats (id, total_hits) VALUES (1, 1) ON DUPLICATE KEY UPDATE total_hits = total_hits + 1", nativeQuery = true)
+  void increment();
 }
 
 interface IpLocationRepository extends JpaRepository<IpLocation, String> {

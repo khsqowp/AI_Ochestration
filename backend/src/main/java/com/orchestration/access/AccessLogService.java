@@ -26,12 +26,20 @@ public class AccessLogService {
   private final AccessEventRepository events;
   private final IpLocationRepository locations;
   private final GeoLocator geo;
+  private final AccessIpStatsRepository ipStats;
+  private final AccessUserStatsRepository userStats;
+  private final AccessTotalStatsRepository totalStats;
   private final AtomicReference<CachedSummary> summaryCache = new AtomicReference<>();
 
-  AccessLogService(AccessEventRepository events, IpLocationRepository locations, GeoLocator geo) {
+  AccessLogService(AccessEventRepository events, IpLocationRepository locations, GeoLocator geo,
+                   AccessIpStatsRepository ipStats, AccessUserStatsRepository userStats,
+                   AccessTotalStatsRepository totalStats) {
     this.events = events;
     this.locations = locations;
     this.geo = geo;
+    this.ipStats = ipStats;
+    this.userStats = userStats;
+    this.totalStats = totalStats;
   }
 
   /** Not {@code @Transactional}: the event insert and the geo upsert are independent units so a
@@ -48,13 +56,21 @@ public class AccessLogService {
     } catch (Exception e) {
       log.debug("geo note skipped: {}", e.toString());
     }
+    try {
+      Instant ts = Instant.now();
+      ipStats.upsert(hit.ip(), hit.hadSession() ? 1 : 0, ts);
+      if (hit.userEmail() != null) userStats.upsert(hit.userEmail(), hit.userDisplayName(), ts);
+      totalStats.increment();
+    } catch (Exception e) {
+      log.debug("access stats write skipped: {}", e.toString());
+    }
   }
 
   public record Hit(String ip, String method, String path, int status, String userAgent, boolean hadSession,
                     String source, String userEmail, String userDisplayName,
                     String cfLat, String cfLon, String cfCity, String cfRegion, String cfCountry) {}
 
-  /** Admin panel polls this; the full-table aggregates are the cost, so reuse the last result for 30s. */
+  /** Admin panel polls this; reuse the latest result for 30s. */
   @Transactional(readOnly = true)
   public Summary summary() {
     CachedSummary cached = summaryCache.get();
@@ -71,7 +87,7 @@ public class AccessLogService {
     List<Point> points = new ArrayList<>();
     long uniqueIps = 0;
     var countries = new java.util.HashSet<String>();
-    for (AccessEventRepository.IpAggregate agg : events.aggregateByIp()) {
+    for (AccessIpStats agg : ipStats.findAll()) {
       uniqueIps++;
       IpLocation loc = locByIp.get(agg.getIp());
       if (loc != null && loc.getCountry() != null && !"로컬".equals(loc.getCountry())) countries.add(loc.getCountry());
@@ -86,12 +102,12 @@ public class AccessLogService {
     List<Recent> recent = events.findAllByOrderByTsDesc(PageRequest.of(0, 120)).stream()
         .map(e -> toRecent(e, locByIp)).toList();
 
-    List<UserSummary> users = events.aggregateByUser().stream()
-        .map(agg -> new UserSummary(agg.getEmail(), agg.getDisplayName(), agg.getHits(), agg.getLastSeen()))
+    List<UserSummary> users = userStats.findAll().stream()
+        .map(agg -> new UserSummary(agg.getUserEmail(), agg.getDisplayName(), agg.getHits(), agg.getLastSeen()))
         .sorted(Comparator.comparing(UserSummary::lastSeen).reversed())
         .toList();
 
-    long total = events.count();
+    long total = totalStats.findById((byte) 1).map(AccessTotalStats::getTotalHits).orElse(0L);
     long last24h = events.countByTsAfter(Instant.now().minus(24, ChronoUnit.HOURS));
 
     return new Summary(points, recent, users,
@@ -123,10 +139,25 @@ public class AccessLogService {
       List<AccessEvent> batch = events.findTop5000ByOrderByTsAsc();
       if (batch.isEmpty()) break;
       events.deleteAll(batch);
+      decrementStats(batch);
       removed += batch.size();
       size = events.tableSizeBytes();
     }
     if (removed > 0) log.info("access log size-cap purge: {} rows", removed);
+  }
+
+  /** Purged rows must leave {@code ipStats}/{@code userStats} (maintained incrementally in {@code
+   * record()}) in sync, or an IP/account whose events were all purged would linger forever with a
+   * frozen, never-updated hit count instead of dropping out of the summary entirely. */
+  private void decrementStats(List<AccessEvent> batch) {
+    batch.stream().collect(Collectors.groupingBy(AccessEvent::getIp)).forEach((ip, rows) -> {
+      long sessionHits = rows.stream().filter(AccessEvent::isHadSession).count();
+      try { ipStats.decrement(ip, rows.size(), sessionHits); } catch (Exception e) { log.debug("ip stats decrement skipped: {}", e.toString()); }
+    });
+    batch.stream().filter(e -> e.getUserEmail() != null).collect(Collectors.groupingBy(AccessEvent::getUserEmail)).forEach((email, rows) -> {
+      try { userStats.decrement(email, rows.size()); } catch (Exception e) { log.debug("user stats decrement skipped: {}", e.toString()); }
+    });
+    try { ipStats.deleteExhausted(); userStats.deleteExhausted(); } catch (Exception e) { log.debug("stats cleanup skipped: {}", e.toString()); }
   }
 
   public record Point(String ip, double lat, double lon, String accuracy, String city, String region,

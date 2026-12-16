@@ -19,8 +19,11 @@ class AccessLogServiceTest {
   @Mock private AccessEventRepository events;
   @Mock private IpLocationRepository locations;
   @Mock private GeoLocator geo;
+  @Mock private AccessIpStatsRepository ipStats;
+  @Mock private AccessUserStatsRepository userStats;
+  @Mock private AccessTotalStatsRepository totalStats;
 
-  private AccessLogService service() { return new AccessLogService(events, locations, geo); }
+  private AccessLogService service() { return new AccessLogService(events, locations, geo, ipStats, userStats, totalStats); }
 
   private static AccessLogService.Hit hit(String email, String displayName) {
     return new AccessLogService.Hit("1.2.3.4", "GET", "/api/tasks", 200, "ua", true, "api",
@@ -48,13 +51,31 @@ class AccessLogServiceTest {
   }
 
   @Test
+  void record_updatesIpAndTotalStatsForHit() {
+    service().record(hit(null, null));
+
+    verify(ipStats).upsert(org.mockito.ArgumentMatchers.eq("1.2.3.4"), org.mockito.ArgumentMatchers.eq(1), any(Instant.class));
+    verify(totalStats).increment();
+  }
+
+  @Test
+  void record_updatesUserStatsOnlyForAuthenticatedHit() {
+    service().record(hit(null, null));
+    org.mockito.Mockito.verify(userStats, org.mockito.Mockito.never())
+        .upsert(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(), any(Instant.class));
+
+    service().record(hit("user@example.com", "User"));
+    verify(userStats).upsert(org.mockito.ArgumentMatchers.eq("user@example.com"), org.mockito.ArgumentMatchers.eq("User"), any(Instant.class));
+  }
+
+  @Test
   void summary_aggregatesUsers_sortedByMostRecentActivity() {
     when(locations.findAll()).thenReturn(List.of());
-    when(events.aggregateByIp()).thenReturn(List.of());
+    when(ipStats.findAll()).thenReturn(List.of());
     when(events.findAllByOrderByTsDesc(any())).thenReturn(List.of());
-    when(events.aggregateByUser()).thenReturn(List.of(
-        userAggregate("older@example.com", "Older", 3, Instant.parse("2026-09-20T00:00:00Z")),
-        userAggregate("newer@example.com", "Newer", 5, Instant.parse("2026-09-22T00:00:00Z"))));
+    when(userStats.findAll()).thenReturn(List.of(
+        new AccessUserStats("older@example.com", "Older", 3, Instant.parse("2026-09-20T00:00:00Z")),
+        new AccessUserStats("newer@example.com", "Newer", 5, Instant.parse("2026-09-22T00:00:00Z"))));
 
     List<AccessLogService.UserSummary> users = service().summary().users();
 
@@ -66,15 +87,15 @@ class AccessLogServiceTest {
   @Test
   void summary_reusesCachedResultWithinTtl() {
     when(locations.findAll()).thenReturn(List.of());
-    when(events.aggregateByIp()).thenReturn(List.of());
+    when(ipStats.findAll()).thenReturn(List.of());
     when(events.findAllByOrderByTsDesc(any())).thenReturn(List.of());
-    when(events.aggregateByUser()).thenReturn(List.of());
+    when(userStats.findAll()).thenReturn(List.of());
 
     var service = service();
     service.summary();
     service.summary();
 
-    verify(events, times(1)).aggregateByIp();
+    verify(ipStats, times(1)).findAll();
   }
 
   @Test
@@ -117,12 +138,4 @@ class AccessLogServiceTest {
     verify(events, org.mockito.Mockito.never()).deleteAll(org.mockito.ArgumentMatchers.<Iterable<AccessEvent>>any());
   }
 
-  private static AccessEventRepository.UserAggregate userAggregate(String email, String displayName, long hits, Instant lastSeen) {
-    return new AccessEventRepository.UserAggregate() {
-      public String getEmail() { return email; }
-      public String getDisplayName() { return displayName; }
-      public long getHits() { return hits; }
-      public Instant getLastSeen() { return lastSeen; }
-    };
-  }
 }
