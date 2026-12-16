@@ -106,18 +106,15 @@ export function DiagnosticsPage() {
         if (category.id === RECON_MERGE_IDS[0]) {
           return <section className="diag-section" key="recon-merged" style={{ '--diag-accent': '#5b4bb8' } as CSSProperties}>
             <h3 className="diag-section-title"><Radar size={14}/>정찰 · 노출 점검</h3>
-            {CHEATSHEET_CATEGORIES.filter(c => RECON_MERGE_IDS.includes(c.id)).map(sub => {
-              const subMeta = CATEGORY_META[sub.id] ?? { icon: Terminal, color: '#7667dc' }
-              const SubIcon = subMeta.icon
-              return <div className="diag-subgroup" key={sub.id}>
-                <span className="diag-subgroup-title">{sub.name}</span>
-                <div className="diag-subgroup-tiles">
-                  {sub.tools.map(t => <Link className="diag-subgroup-tile" key={t.id} to={`/dashboard/diag/${t.id}`}>
-                    <SubIcon size={14} color={subMeta.color}/><span>{t.name}</span>
-                  </Link>)}
-                </div>
-              </div>
-            })}
+            <div className="diag-tile-grid">
+              {CHEATSHEET_CATEGORIES.filter(c => RECON_MERGE_IDS.includes(c.id)).flatMap(sub => {
+                const subMeta = CATEGORY_META[sub.id] ?? { icon: Terminal, color: '#7667dc' }
+                const SubIcon = subMeta.icon
+                return sub.tools.map(t => <Link className="diag-tile" key={t.id} to={`/dashboard/diag/${t.id}`}>
+                  <SubIcon size={20} color={subMeta.color}/><span>{t.name}</span>
+                </Link>)
+              })}
+            </div>
           </section>
         }
         const meta = CATEGORY_META[category.id] ?? { icon: Terminal, color: '#7667dc' }
