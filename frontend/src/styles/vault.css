@@ -1,14 +1,14 @@
-.vault-page { min-height:100vh; padding:24px; display:flex; flex-direction:column; gap:16px; color:#252537; }
-.vault-header { min-height:40px; display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.vault-page { height:calc(100dvh - var(--topbar-h)); overflow:hidden; padding:24px; display:flex; flex-direction:column; gap:16px; color:#252537; }
+.vault-header { flex:0 0 auto; min-height:40px; display:flex; align-items:center; justify-content:space-between; gap:14px; }
 .vault-header .eyebrow { margin:0 0 3px; color:#7667dc; font-size:10px; font-weight:800; letter-spacing:.12em; }
 .vault-header h1 { margin:0; font-size:20px; }
 .vault-header-actions { display:flex; align-items:center; gap:9px; }
 .vault-header-actions > span { color:#6f6977; font-size:11px; }
 .vault-header-actions button,.vault-state button { padding:8px 12px; border:1px solid #e3e0e9; border-radius:9px; background:#fff; color:#514b5c; font-size:12px; font-weight:700; }
 .vault-header-actions button:disabled { opacity:.55; cursor:wait; }
-.vault-layout { display:grid; grid-template-columns:minmax(210px,260px) minmax(0,1fr) minmax(205px,260px); gap:13px; min-height:calc(100vh - 104px); align-items:stretch; }
-.vault-sidebar,.vault-content,.vault-context { min-width:0; border:1px solid #ece9f0; border-radius:14px; background:#fff; }
-.vault-sidebar,.vault-context { padding:11px; overflow:auto; max-height:calc(100vh - 104px); }
+.vault-layout { display:grid; grid-template-columns:minmax(210px,260px) minmax(0,1fr) minmax(205px,260px); grid-template-rows:minmax(0,1fr); gap:13px; flex:1 1 auto; min-height:0; align-items:stretch; }
+.vault-sidebar,.vault-content,.vault-context { min-width:0; min-height:0; border:1px solid #ece9f0; border-radius:14px; background:#fff; }
+.vault-sidebar,.vault-context { padding:11px; overflow:auto; }
 .vault-section { border-bottom:1px solid #efedf1; padding:2px 0 8px; }
 .vault-section summary { min-height:35px; display:flex; align-items:center; justify-content:space-between; padding:5px 6px; cursor:pointer; list-style:none; }
 .vault-section summary::-webkit-details-marker { display:none; }
