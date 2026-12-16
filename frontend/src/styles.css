@@ -1557,6 +1557,7 @@ small { letter-spacing:.005em; line-height:1.55; }
 }
 .archive-page { width:100%; max-width:min(1600px, 94vw); margin:0 auto; padding:28px; color:#302c38; }
 .archive-page-header { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:28px; }
+.archive-header-actions { display:flex; align-items:center; gap:10px; }
 .archive-page-header h1 { margin:4px 0; }.archive-page-header p:not(.eyebrow) { color:#777482; font-size:13px; }
 .archive-page-header button { padding:9px 14px; border-radius:9px; background:#7667dc; color:#fff; font-weight:700; }
 .archive-section { margin:28px 0; }.archive-heading { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #eceaf0; margin-bottom:12px; }.archive-heading-title { display:flex; align-items:center; gap:10px; }

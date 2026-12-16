@@ -37,6 +37,29 @@ public class LinkCollectController {
   @GetMapping(value = "/places", produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<String> places(@RequestParam(name = "include_hidden", defaultValue = "false") boolean includeHidden) { return json(client.places(includeHidden)); }
 
+  private static final Pattern VAULT_NOTE_ID = Pattern.compile("[0-9a-f]{8,40}");
+
+  @GetMapping(value = "/vault/notes", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<String> vaultNotes() { return json(client.vaultNotes()); }
+
+  @GetMapping(value = "/vault/notes/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<String> vaultNote(@PathVariable String id) {
+    if (!VAULT_NOTE_ID.matcher(id).matches()) return ResponseEntity.badRequest().body("{\"error\":\"invalid note id\"}");
+    return json(client.vaultNote(id));
+  }
+
+  @GetMapping(value = "/vault/clusters", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<String> vaultClusters() { return json(client.vaultClusters()); }
+
+  @GetMapping(value = "/vault/proposals", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<String> vaultProposals() { return json(client.vaultProposals()); }
+
+  @GetMapping(value = "/vault/merged", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<String> vaultMerged() { return json(client.vaultMerged()); }
+
+  @GetMapping(value = "/vault/graph", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<String> vaultGraph() { return json(client.vaultGraph()); }
+
   @PostMapping(value = "/archive/reclassify", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<String> reclassify(@RequestBody String body) {
     LinkCollectClient.ReclassifyResult result = client.reclassify(body);

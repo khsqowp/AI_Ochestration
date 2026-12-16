@@ -132,7 +132,7 @@ export function ArchivePage() {
   }
 
   return <main className="archive-page">
-    <header className="archive-page-header"><div><p className="eyebrow">LINKCOLLECT</p><h1>아카이브</h1><p>정보와 장소 자료를 유형별로 찾아봅니다.</p></div><button type="button" onClick={refresh}>새로고침</button></header>
+    <header className="archive-page-header"><div><p className="eyebrow">LINKCOLLECT</p><h1>아카이브</h1><p>정보와 장소 자료를 유형별로 찾아봅니다.</p></div><div className="archive-header-actions"><Link className="archive-back" to="/dashboard/obsidian">Obsidian</Link><button type="button" onClick={refresh}>새로고침</button></div></header>
     <section className="archive-toolbar" aria-label="아카이브 검색 및 필터">
       <label><span>숨김 자료</span><input type="checkbox" checked={showHidden} onChange={event => setShowHidden(event.target.checked)} /> 숨김 포함</label>
       <label className="archive-search"><span>검색</span><input type="search" placeholder="제목, 본문, 주소, 출처 검색" value={query} onChange={event => setQuery(event.target.value)} /></label>

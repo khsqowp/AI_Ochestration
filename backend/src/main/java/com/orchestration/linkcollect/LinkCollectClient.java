@@ -24,6 +24,13 @@ public class LinkCollectClient {
   public String knowledge(boolean includeHidden) { return get("/api/knowledge" + (includeHidden ? "?include_hidden=1" : "")); }
   public String places(boolean includeHidden) { return get("/api/places" + (includeHidden ? "?include_hidden=1" : "")); }
 
+  public String vaultNotes() { return get("/api/vault/notes"); }
+  public String vaultNote(String id) { return get("/api/vault/notes/" + id); }
+  public String vaultClusters() { return get("/api/vault/clusters"); }
+  public String vaultProposals() { return get("/api/vault/proposals"); }
+  public String vaultMerged() { return get("/api/vault/merged"); }
+  public String vaultGraph() { return get("/api/vault/graph"); }
+
   public ReclassifyResult reclassify(String requestBody) {
     return post("/api/archive/reclassify", requestBody);
   }

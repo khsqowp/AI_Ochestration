@@ -23,6 +23,7 @@ const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage').then(m => (
 const DiagToolPage = lazy(() => import('./pages/DiagToolPage').then(m => ({ default: m.DiagToolPage })))
 const NotebookPage = lazy(() => import('./pages/NotebookPage').then(m => ({ default: m.NotebookPage })))
 const ArchivePage = lazy(() => import('./pages/ArchivePage').then(m => ({ default: m.ArchivePage })))
+const VaultPage = lazy(() => import('./pages/VaultPage').then(m => ({ default: m.VaultPage })))
 const ArchiveDetailPage = lazy(() => import('./pages/ArchiveDetailPage').then(m => ({ default: m.ArchiveDetailPage })))
 const InvestPage = lazy(() => import('./pages/InvestPage').then(m => ({ default: m.InvestPage })))
 const AdminPage = lazy(() => import('./pages/AdminPage').then(m => ({ default: m.AdminPage })))
@@ -59,6 +60,7 @@ export function App() {
               <Route path="mypage" element={<MyPage/>}/>
               <Route element={<RequireAdmin/>}>
                 <Route path="archive" element={<ArchivePage/>}/>
+                <Route path="obsidian" element={<VaultPage/>}/>
                 <Route path="archive/:archiveId" element={<ArchiveDetailPage/>}/>
                 <Route path="order" element={<OrderBoardPage/>}/>
                 <Route path="invest/*" element={<InvestPage/>}/>
