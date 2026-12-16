@@ -868,7 +868,6 @@
 
 /* ══ 모니터링 (관리 › 모니터링) ═══════════════════════════════════════════ */
 .monitoring-intro { margin:14px 0; font-size:12px; line-height:1.6; color:#66616e; }
-.monitoring-frame { display:block; width:100%; height:min(60dvh, 520px); border:1px solid #ece9f0; border-radius:16px; background:#fff; }
 .monitoring-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
 .monitoring-link { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border-radius:10px; background:#f0eefb; color:#4e43a5; font-size:12px; font-weight:750; text-decoration:none; }
 .monitoring-link:hover { background:#e4e0f8; }
