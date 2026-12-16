@@ -92,7 +92,7 @@ main() {
     new_short=${remote_sha:0:7}
 
     # 거래 코드는 Coin_Trade 로 이전됨
-    local compose_args=(-f docker-compose.yml)
+    local compose_args=(-f docker-compose.yml -f docker-compose.monitoring.yml)
     step=build
     if ! (cd "$root" && timeout "${DEPLOY_BUILD_TIMEOUT:-1800}" docker compose "${compose_args[@]}" build) >> "$log_file" 2>&1; then
         printf '%s\n' "$remote_sha" > "$failed_sha_file"
