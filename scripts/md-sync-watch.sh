@@ -14,9 +14,7 @@ FSWATCH="${FSWATCH_BIN:-/opt/homebrew/bin/fswatch}"
 WATCH_PATHS=(
   "$SRC_ROOT/obsidian"
   "$SRC_ROOT/docs"
-  "$SRC_ROOT/trading/docs"
   "$SRC_ROOT/README.md"
-  "$SRC_ROOT/trading/README.md"
 )
 
 # 시작 시 1회 동기화(누락분 따라잡기).
