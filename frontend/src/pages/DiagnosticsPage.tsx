@@ -11,7 +11,7 @@ import { ROUTE_TREE_TOOLS } from '../route-tree-tools'
 import { useAppState } from '../context/AppState'
 
 /* 진단 탭의 타일은 항목별 모달로 연결되며, 카테고리별 색상은 섹션에서 상속한다. */
-const CATEGORY_META: Record<string, { icon: ComponentType<{ size?: number }>; color: string }> = {
+const CATEGORY_META: Record<string, { icon: ComponentType<{ size?: number; color?: string }>; color: string }> = {
   payloads: { icon: FlaskConical, color: '#7667dc' },
   decoder: { icon: Binary, color: '#2f9e68' },
   'cloud-config': { icon: CloudCog, color: '#4338ca' },
@@ -34,6 +34,9 @@ const GROUP_LABELS: Record<string, string> = {
   'network-recon': 'TOOL',
   linux: 'OS',
 }
+
+/* 도구 1~2개뿐인 카테고리들이 따로 섹션을 차지하면 휑해 보여서 하나로 묶는다. */
+const RECON_MERGE_IDS = ['cloud-config', 'cdn', 'techstack', 'git-secrets', 'dns-takeover']
 
 export function DiagnosticsPage() {
   const { isAdmin } = useAppState()
@@ -98,7 +101,23 @@ export function DiagnosticsPage() {
         </div>
       </section>
 
-      {CHEATSHEET_CATEGORIES.map(category => {
+      <section className="diag-section" style={{ '--diag-accent': '#5b4bb8' } as CSSProperties}>
+        <h3 className="diag-section-title"><Radar size={14}/>정찰 · 노출 점검</h3>
+        {CHEATSHEET_CATEGORIES.filter(c => RECON_MERGE_IDS.includes(c.id)).map(category => {
+          const meta = CATEGORY_META[category.id] ?? { icon: Terminal, color: '#7667dc' }
+          const Icon = meta.icon
+          return <div key={category.id}>
+            <p className="diag-subgroup-title">{category.name}</p>
+            <div className="diag-tile-grid">
+              {category.tools.map(t => <Link className="diag-tile" key={t.id} to={`/dashboard/diag/${t.id}`}>
+                <Icon size={20} color={meta.color}/><span>{t.name}</span>
+              </Link>)}
+            </div>
+          </div>
+        })}
+      </section>
+
+      {CHEATSHEET_CATEGORIES.filter(c => !RECON_MERGE_IDS.includes(c.id)).map(category => {
         const meta = CATEGORY_META[category.id] ?? { icon: Terminal, color: '#7667dc' }
         const Icon = meta.icon
         const groupLabel = GROUP_LABELS[category.id]
