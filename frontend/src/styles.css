@@ -1040,8 +1040,12 @@
 .diag-local-result code { white-space:pre-wrap; font:11px ui-monospace,SFMono-Regular,Menlo,monospace; color:#443e4c; }
 .diag-redirect-arrow { color:#7667dc; }
 @media (max-width:600px) { .diag-local-inline-fields { grid-template-columns:1fr; } .diag-local-body { padding:10px; } }
-.diag-subgroup+.diag-subgroup { margin-top:14px; }
-.diag-subgroup-title { margin:0 0 6px; font-size:11px; font-weight:750; letter-spacing:.04em; color:#8a8591; }
+.diag-subgroup { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.diag-subgroup+.diag-subgroup { margin-top:8px; }
+.diag-subgroup-title { flex-shrink:0; min-width:104px; margin:0; font-size:11px; font-weight:750; letter-spacing:.04em; color:#8a8591; }
+.diag-subgroup-tiles { display:flex; flex-wrap:wrap; gap:8px; }
+.diag-subgroup-tile { display:flex; align-items:center; gap:6px; padding:6px 10px; border-radius:10px; background:#faf9fc; border:1px solid #eceaf0; color:#4b4654; font-size:12px; font-weight:650; white-space:nowrap; text-decoration:none; transition:background-color 140ms ease, border-color 140ms ease; }
+@media (hover: hover) and (pointer: fine) { .diag-subgroup-tile:hover { background:#eeecfc; border-color:#ded9f1; } }
 .diag-group-divider { display:flex; align-items:center; gap:10px; margin:2px 0 14px; }
 .diag-group-divider span { font-size:11px; font-weight:800; letter-spacing:.1em; color:#6f6977; white-space:nowrap; }
 .diag-group-divider::after { content:''; flex:1 1 auto; height:1px; background:#e4e1ea; }

@@ -110,10 +110,10 @@ export function DiagnosticsPage() {
               const subMeta = CATEGORY_META[sub.id] ?? { icon: Terminal, color: '#7667dc' }
               const SubIcon = subMeta.icon
               return <div className="diag-subgroup" key={sub.id}>
-                <p className="diag-subgroup-title">{sub.name}</p>
-                <div className="diag-tile-grid">
-                  {sub.tools.map(t => <Link className="diag-tile" key={t.id} to={`/dashboard/diag/${t.id}`}>
-                    <SubIcon size={20} color={subMeta.color}/><span>{t.name}</span>
+                <span className="diag-subgroup-title">{sub.name}</span>
+                <div className="diag-subgroup-tiles">
+                  {sub.tools.map(t => <Link className="diag-subgroup-tile" key={t.id} to={`/dashboard/diag/${t.id}`}>
+                    <SubIcon size={14} color={subMeta.color}/><span>{t.name}</span>
                   </Link>)}
                 </div>
               </div>
