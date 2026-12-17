@@ -60,3 +60,8 @@ ochestration_finance/
 - 자동 거래내역 수집(은행/카드 연동) 없음 — 수기 입력만.
 - `ochestration_finance`를 Ochestration 메인 `docker-compose.yml`에 합칠지, 지금처럼 독립 compose + external network 공유로 유지할지는 아직 독립 운영으로 유지 중.
 - git 저장소화 여부(로컬 커밋만 할지, GitHub에 올릴지) 미정.
+
+## /test 샘플 대시보드 (2026-12-17)
+
+- `public/test/` (index.html, test.css, test.mjs, data.mjs): 가계부 대시보드 목업. **하드코딩된 샘플 데이터만** 사용하며 `/api/state`·localStorage를 읽거나 쓰지 않는다.
+- 기존 `requireAdmin` 뒤의 `express.static`으로 서빙되므로 **ADMIN 전용**(무쿠키 401, USER 403). 테스트: `test/dashboard-sample.test.mjs`.
