@@ -11,6 +11,7 @@ export async function openSettings(store, ctx) {
       unsubscribe?.(); unsubscribe = null;
       active = (index + sections.length) % sections.length;
       [...tabs.children].forEach((tab, i) => { tab.setAttribute('aria-selected', String(i === active)); tab.tabIndex = i === active ? 0 : -1; });
+      panel.setAttribute('id', `settings-panel-${sections[active].id}`); panel.setAttribute('aria-labelledby', `settings-tab-${sections[active].id}`);
       panel.replaceChildren(); unsubscribe = sections[active].render(panel, { store, ctx, close }) ?? null;
       if (focus) tabs.children[active].focus();
     };

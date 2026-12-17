@@ -17,7 +17,7 @@ export async function openImportDialog(store, file) {
   return openDialog({ title: 'CSV 가져오기', className: 'upload-dialog', build(body, { close }) {
     const message = h('p', { role: 'status', 'aria-live': 'polite' }, preview.error || '');
     body.append(message, h('p', {}, `인코딩 ${encoding || '확인 불가'} · 추가 ${preview.counts.ok} · 중복 ${preview.counts.duplicate} · 제외 ${preview.counts.invalid}`));
-    if (preview.columns) body.append(h('p', {}, Object.entries(preview.columns.columns).map(([key, value]) => `${key}: ${value === null ? '없음' : `${value + 1}열`}`).join(' · ')));
+    if (preview.columns) body.append(h('p', {}, Object.entries(preview.columns.columns).filter(([key]) => key !== 'statusHeader').map(([key, value]) => `${({date:'날짜',time:'시간',merchant:'상호',amount:'금액',category:'분류',status:'취소여부'})[key] ?? key}: ${value === null || value === undefined ? '없음' : `${value + 1}열`}`).join(' · ')));
     const categoryName = (row) => store.get().categories.find((category) => category.id === row.tx?.categoryId)?.name || row.tx?.categoryId || '';
     const table = h('table', {}, h('thead', {}, h('tr', {}, ...['행', '결과', '사유', '상호', '금액', '분류 출처', '분류'].map((x) => h('th', {}, x)))), h('tbody', {}, ...preview.rows.slice(0, 200).map((row) => h('tr', {}, h('td', {}, row.line), h('td', {}, row.status === 'ok' ? '추가' : row.status === 'duplicate' ? '중복' : '제외'), h('td', {}, row.reason || ''), h('td', {}, row.tx?.note || ''), h('td', {}, row.tx ? row.tx.amount.toLocaleString('ko-KR') : ''), h('td', {}, ({ rule: '규칙', csv: 'CSV', default: '기본' })[row.categorySource] || ''), h('td', {}, categoryName(row))))));
     body.append(table);
