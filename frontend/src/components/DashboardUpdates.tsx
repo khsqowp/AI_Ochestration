@@ -8,6 +8,13 @@ export type UpdateGroup = {
 // Public-facing product updates, kept separate from private task execution history.
 export const updates: UpdateGroup[] = [
   {
+    date: '2026-12-17',
+    items: [
+      '보안 캘린더(CTF) 목록에서 해외 현장 전용 대회, 재학생/대학(원)생 전용 대회, 초대·사전예선 통과자만 참가 가능한 비공개 대회를 자동 제외 -- 온라인 대회나 국내 현장 대회는 그대로 노출',
+      '같은 대회가 CTFtime과 Dreamhack 양쪽에 중복으로 올라오던 문제 수정(같은 날짜·제목이면 하나만 표시)',
+    ],
+  },
+  {
     date: '2026-12-15',
     items: [
       '진단 도구 Nmap 등 "목적별 권장 명령"에 상단 대상/포트 입력값이 자동 반영되도록 개선 -- 값을 비워두면 기존처럼 <TARGET> 등 자리표시자 그대로 표시',
