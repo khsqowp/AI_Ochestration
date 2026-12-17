@@ -177,6 +177,7 @@ function sanitizeTransactions(rows, categories) {
     };
     if (typeof row.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row.time)) transaction.time = row.time;
     if (Number.isInteger(row.splitCount) && row.splitCount >= 2 && row.splitCount <= 20) transaction.splitCount = row.splitCount;
+    if (typeof row.importId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.importId)) transaction.importId = row.importId.toLowerCase();
     return [transaction];
   });
 }
