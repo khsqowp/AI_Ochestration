@@ -51,3 +51,21 @@ test('dashboard allocation sanitization enforces total and row limits', () => {
     assert.equal(Object.hasOwn(sanitizeState({ dashboardAllocation: rows }), 'dashboardAllocation'), false);
   }
 });
+
+test('merchant rules normalize, deduplicate, validate, cap, round-trip, and recover', () => {
+  const raw = { categories: [{ id: 'food', name: '식비', kind: 'expense' }, { id: 'salary', name: '급여', kind: 'income' }, { id: 'other-expense', name: '기타 지출', kind: 'expense', system: true }, { id: 'other-income', name: '기타 수입', kind: 'income', system: true }], merchantRules: [
+    { key: '  Cafe   X ', categoryId: 'food' }, { key: 'cafe x', categoryId: 'other-expense' },
+    { key: 'unknown', categoryId: 'missing' }, { key: 'income', categoryId: 'salary' }, { key: '  ', categoryId: 'food' },
+  ] };
+  const once = sanitizeState(raw);
+  assert.deepEqual(once.merchantRules, [{ key: 'cafe x', categoryId: 'food' }]);
+  assert.deepEqual(sanitizeState(once), once);
+  assert.equal(Object.hasOwn(sanitizeState({}), 'merchantRules'), false);
+  assert.deepEqual(sanitizeState({}), sanitizeState({ merchantRules: 'bad' }));
+  const capped = sanitizeState({ merchantRules: Array.from({ length: 501 }, (_, i) => ({ key: `m${i}`, categoryId: 'other-expense' })) });
+  assert.equal(capped.merchantRules.length, 500);
+  const recovered = loadStateWithRecovery({ getItem: () => JSON.stringify(raw) });
+  assert.deepEqual(recovered.state.merchantRules, once.merchantRules);
+  assert.equal(recovered.recovery, null);
+  assert.deepEqual(raw.merchantRules[0], { key: '  Cafe   X ', categoryId: 'food' });
+});

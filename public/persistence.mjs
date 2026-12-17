@@ -1,4 +1,5 @@
 import { DEFAULT_SALARY, MAX_EXPENSE_AMOUNT, MAX_SALARY, MIN_SALARY, normalizeSalaryToStep } from './calculator.mjs';
+import { normalizeMerchant } from './merchant.mjs';
 
 export const STORAGE_KEY = 'salary-routine-calculator:v4';
 export const PREVIOUS_STORAGE_KEY = 'salary-routine-calculator:v3';
@@ -64,6 +65,8 @@ export function sanitizeState(value) {
     transactions: sanitizeTransactions(value.transactions, categoryMap),
     ledgerMonth,
   };
+  const merchantRules = sanitizeMerchantRules(value.merchantRules, categoryMap);
+  if (merchantRules.length) state.merchantRules = merchantRules;
   if (Array.isArray(value.dashboardAllocation)) {
     const seen = new Set();
     const rows = value.dashboardAllocation.slice(0, 12).flatMap((row, index) => {
@@ -79,6 +82,18 @@ export function sanitizeState(value) {
     if (rows.length && rows.reduce((sum, row) => sum + Math.round(row.percent * 10), 0) === 1000) state.dashboardAllocation = rows;
   }
   return state;
+}
+
+function sanitizeMerchantRules(rows, categories) {
+  if (!Array.isArray(rows)) return [];
+  const seen = new Set();
+  return rows.slice(0, 500).flatMap((row) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return [];
+    const key = normalizeMerchant(row.key), category = categories.get(String(row.categoryId));
+    if (!key || seen.has(key) || category?.kind !== 'expense') return [];
+    seen.add(key);
+    return [{ key, categoryId: category.id }];
+  });
 }
 
 function sanitizeSavingsPlans(rows) {
