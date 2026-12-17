@@ -1,0 +1,8 @@
+import { h } from '../lib/dom.mjs';
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const date = value => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+export default { id: 'imports', title: '업로드 내역', render(el) {
+ const status = h('p', { 'aria-live': 'polite' }), rows = h('div');
+ const refresh = async () => { rows.replaceChildren(); status.textContent = '불러오는 중'; try { const response = await fetch('/api/imports', { credentials: 'include' }); if (!response.ok) throw new Error(`HTTP ${response.status}`); const data = await response.json(), items = [...(Array.isArray(data.imports) ? data.imports : [])].sort((a,b) => new Date(b.uploadedAt ?? b.createdAt) - new Date(a.uploadedAt ?? a.createdAt)); if (!items.length) { status.textContent = '업로드 내역이 없습니다'; return; } status.textContent = ''; for (const x of items) { const id = String(x.importId ?? ''); if (!uuid.test(id)) continue; const links = [h('a', { href: `/api/imports/${id}/original.csv`, download: '' }, '원본 CSV')]; if (x.hasCurrent) links.push(h('a', { href: `/api/imports/${id}/current.csv`, download: '' }, '수정본 CSV')); rows.append(h('article', {}, h('p', {}, date(x.uploadedAt ?? x.createdAt)), h('p', {}, x.filename), h('p', {}, `추가 ${x.counts?.accepted ?? 0} · 중복 ${x.counts?.duplicate ?? 0} · 제외 ${x.counts?.invalid ?? 0} · ${Math.ceil((x.bytes ?? 0)/1024)} KB`), ...links)); } } catch (e) { status.textContent = `불러오기 실패: ${e.message}`; } };
+ el.append(h('button', { type: 'button', onclick: refresh }, '새로고침'), status, rows); refresh();
+} };

@@ -2,11 +2,15 @@ import { MAX_EXPENSE_AMOUNT } from '../calculator.mjs';
 import { normalizeMerchant, dupKey, findRule } from '../merchant.mjs';
 
 export function decodeCsvBuffer(buffer) {
+  return decodeCsvBufferWithEncoding(buffer).text;
+}
+
+export function decodeCsvBufferWithEncoding(buffer) {
   for (const encoding of ['utf-8', 'euc-kr', 'windows-949']) {
-    try { return new TextDecoder(encoding, { fatal: true }).decode(buffer).replace(/^\uFEFF/, ''); }
+    try { return { text: new TextDecoder(encoding, { fatal: true }).decode(buffer).replace(/^\uFEFF/, ''), encoding }; }
     catch { /* try the next encoding */ }
   }
-  return new TextDecoder('utf-8').decode(buffer).replace(/^\uFEFF/, '');
+  return { text: new TextDecoder('utf-8').decode(buffer).replace(/^\uFEFF/, ''), encoding: 'utf-8-lossy' };
 }
 
 export function parseCsvText(text) {
