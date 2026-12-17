@@ -36,6 +36,20 @@ async function fetchServerState() {
   }
 }
 
+export async function loadDashboardState() {
+  try {
+    const response = await fetch('/api/state', { credentials: 'include' });
+    if (response.status === 401) return { status: 'unauthenticated', state: null };
+    if (response.status === 403) return { status: 'forbidden', state: null };
+    if (!response.ok) return { status: 'error', state: null };
+    const state = await response.json();
+    ready = true;
+    return { status: 'ok', state };
+  } catch {
+    return { status: 'error', state: null };
+  }
+}
+
 // keepalive: true로 보내면 pagehide/탭 종료 직후에도 이미 시작된 요청은 브라우저가 이어서
 // 전송한다. 디바운스가 없어진 지금은 모든 PUT이 "즉시 보내는" 요청이므로 항상 켜둔다.
 async function pushNow(state) {

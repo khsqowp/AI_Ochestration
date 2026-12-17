@@ -61,7 +61,11 @@ ochestration_finance/
 - `ochestration_finance`를 Ochestration 메인 `docker-compose.yml`에 합칠지, 지금처럼 독립 compose + external network 공유로 유지할지는 아직 독립 운영으로 유지 중.
 - git 저장소화 여부(로컬 커밋만 할지, GitHub에 올릴지) 미정.
 
-## /test 샘플 대시보드 (2026-12-17)
+## /test 가계부 대시보드 (2026-12-17)
 
-- `public/test/` (index.html, test.css, test.mjs, data.mjs): 가계부 대시보드 목업. **하드코딩된 샘플 데이터만** 사용하며 `/api/state`·localStorage를 읽거나 쓰지 않는다.
-- 기존 `requireAdmin` 뒤의 `express.static`으로 서빙되므로 **ADMIN 전용**(무쿠키 401, USER 403). 테스트: `test/dashboard-sample.test.mjs`.
+- `public/test/` (index.html, test.css, test.mjs=UI, model.mjs=집계, csv-import.mjs=CSV, data.mjs=샘플). **ADMIN 전용**: 기존 `requireAdmin` 뒤 `express.static`으로 서빙(무쿠키 401, USER 403). `/test`는 `/test/`로 리다이렉트.
+- 실데이터: `GET /api/state`(sync.mjs `loadDashboardState`) → `sanitizeState`. 모든 수정은 `queueSync`로 `PUT /api/state`. localStorage 안 씀. "샘플 보기" 토글은 data.mjs 샘플을 읽기 전용으로 보여준다. 401/403/네트워크 오류 화면 있음. DOM은 textContent로만 구성(innerHTML 미사용).
+- 매핑: 월급=`salary`; 투자 분배=`allocateSalary`의 4개 버킷(저축투자40/비상금5/문화5/생활50); 월 고정액=`monthlyExpenses` 합; 연회비 KPI=`annualExpenses` 합/12(올림), 패널엔 연 금액+월 적립; 지출/도넛/월별추이/최근 10건=선택 월의 `type:'expense'` 거래(더치페이는 내 몫 기준, `summarizeLedger`·`transactionShare`); 금일=KST 오늘, 금주=KST 월~일; 월 선택은 화면 로컬 상태(저장 안 함).
+- 거래 선택 필드(하위 호환, 없어도 됨): `time`("HH:MM"), `splitCount`(정수 2~20, 더치페이 인원; 내 몫=round(amount/N), 표시 "1/N (₩몫)"). `sanitizeTransactions`가 유효할 때만 보존, 기존 v4 데이터는 그대로 로드. 메인 앱 거래 수정은 이 필드를 보존한다(`{...기존, ...새값}`). 메인 앱 원장 목록의 금액 표시는 전체 금액이고 합계는 내 몫이다.
+- CSV 업로드(브라우저에서만 파싱): UTF-8, 실패 시 EUC-KR/CP949. 헤더 자동 탐지(날짜/이용일자/거래일자…, 상호/가맹점/가맹점명…, 금액/이용금액…, 선택: 시간·분류/카테고리). 금액 `12,000원`/`₩`/괄호·음수 처리(음수=환불은 제외), 날짜+상호+금액 중복은 건너뜀, 알 수 없는 카테고리는 '기타 지출'. 미리보기 후 확정해야 추가.
+- 테스트: `test/dashboard-model.test.mjs`, `test/csv-import.test.mjs`, `test/dashboard-sample.test.mjs`(HTTP 401/200/403), persistence/calculator/sync 추가분.

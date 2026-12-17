@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { kstDateKey, weekRange, dutchLabel, buildDashboard, niceAxis, sampleView } from '../public/test/model.mjs';
+const cats=Array.from({length:8},(_,i)=>({id:`c${i}`,name:`C${i}`,kind:'expense'}));
+const state={salary:3000000,monthlyExpenses:[{name:'rent',amount:10}],annualExpenses:[{name:'fee',amount:120}],categories:cats,transactions:[]};
+const tx=(id,date,amount,categoryId='c0',extra={})=>({id,date,type:'expense',amount,categoryId,note:id,...extra});
+test('KST date and Monday-Sunday UTC week range',()=>{assert.equal(kstDateKey(new Date('2026-12-15T15:30:00Z')),'2026-12-16');assert.deepEqual(weekRange('2027-01-03'),{start:'2026-12-28',end:'2027-01-03'});});
+test('Dutch share labels',()=>{assert.equal(dutchLabel({amount:26000,splitCount:2}),'1/2 (₩13,000)');assert.equal(dutchLabel({amount:37000,splitCount:3}),'1/3 (₩12,333)');assert.equal(dutchLabel({amount:2}),null);});
+test('dashboard aggregates shares, categories, monthly series, ordering and empty state',()=>{state.transactions=[tx('a','2026-12-16',26000,'c0',{splitCount:2,time:'19:00'}),tx('b','2026-12-15',37000,'c1',{splitCount:3}),...Array.from({length:7},(_,i)=>tx(`x${i}`,'2026-12-14',1000,`c${i+1}`)),tx('old','2025-12-01',9000)];const v=buildDashboard(state,'2026-12','2026-12-16');assert.equal(v.kpis[3].value,32333);assert.equal(v.kpis[4].value,13000);assert.equal(v.kpis[5].value,32333);assert.equal(v.monthly.length,12);assert.equal(v.monthly[12-1].amount,32333);assert.equal(Math.round(v.categories.reduce((s,c)=>s+c.percent,0)*10)/10,100);assert.equal(v.categories.at(-1).name,'그 외');assert.equal(v.recent[0].id,'a');assert.equal(v.isEmpty,false);assert.equal(v.allocation.reduce((s,x)=>s+x.amount,0),3000000);assert.equal(buildDashboard({...state,transactions:[]},'2026-12','2026-12-16').isEmpty,true);});
+test('nice axis and sample totals',()=>{assert.equal(niceAxis(0).max,1000000);assert.equal(niceAxis(1845000).ticks[0],0);assert.equal(niceAxis(1845000).max>=1845000,true);assert.equal(sampleView().categories.reduce((s,c)=>s+c.amount,0),1845000);});

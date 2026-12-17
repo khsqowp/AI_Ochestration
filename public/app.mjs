@@ -647,7 +647,7 @@ transactionForm.addEventListener('submit', (event) => {
   const transaction = { id: editingTransactionId ?? makeId(), date, type, amount, categoryId: category.id, note };
   if (editingTransactionId) {
     const index = state.transactions.findIndex(({ id }) => id === editingTransactionId);
-    if (index >= 0) state.transactions[index] = transaction;
+    if (index >= 0) state.transactions[index] = { ...state.transactions[index], ...transaction };
   } else {
     state.transactions.push(transaction);
   }

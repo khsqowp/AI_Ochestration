@@ -390,3 +390,14 @@ test('deleted custom categories reassign existing records to the same-type fallb
   assert.equal(restored.transactions[0].categoryId, 'other-expense');
   assert.equal(restored.transactions[0].type, 'expense');
 });
+
+test('transactionShare applies dutch-pay shares to ledger totals and categories', async () => {
+  const { transactionShare } = await import('../public/calculator.mjs');
+  const shared = { id: 's', date: '2026-11-01', type: 'expense', amount: 1000, categoryId: 'food', splitCount: 3 };
+  assert.equal(transactionShare(shared), 333);
+  assert.equal(transactionShare({ ...shared, splitCount: undefined }), 1000);
+  assert.deepEqual(summarizeLedger([shared], [{ id: 'food', name: '식비', kind: 'expense' }], '2026-11'), {
+    income: 0, expenses: 333, net: -333, transactions: [shared],
+    byCategory: [{ id: 'food', name: '식비', kind: 'expense', amount: 333 }],
+  });
+});

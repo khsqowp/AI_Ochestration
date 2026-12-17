@@ -82,13 +82,17 @@ export function summarizeSavingsPlan(savingsPlans, allocation) {
   };
 }
 
+export function transactionShare(tx) {
+  return tx.splitCount ? Math.round(tx.amount / tx.splitCount) : tx.amount;
+}
+
 export function summarizeLedger(transactions, categories, month) {
   const monthTransactions = transactions.filter(({ date }) => date.slice(0, 7) === month);
-  const income = monthTransactions.reduce((sum, item) => item.type === 'income' ? sum + item.amount : sum, 0);
-  const expenses = monthTransactions.reduce((sum, item) => item.type === 'expense' ? sum + item.amount : sum, 0);
+  const income = monthTransactions.reduce((sum, item) => item.type === 'income' ? sum + transactionShare(item) : sum, 0);
+  const expenses = monthTransactions.reduce((sum, item) => item.type === 'expense' ? sum + transactionShare(item) : sum, 0);
   const byCategory = categories.flatMap((category) => {
     const amount = monthTransactions.reduce((sum, item) => (
-      item.categoryId === category.id ? sum + item.amount : sum
+      item.categoryId === category.id ? sum + transactionShare(item) : sum
     ), 0);
     return amount > 0 ? [{ ...category, amount }] : [];
   });

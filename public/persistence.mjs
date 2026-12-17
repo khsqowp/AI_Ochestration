@@ -137,14 +137,17 @@ function sanitizeTransactions(rows, categories) {
     const requested = categories.get(String(row.categoryId));
     const fallbackId = type === 'income' ? 'other-income' : 'other-expense';
     const category = requested?.kind === type ? requested : categories.get(fallbackId);
-    return [{
+    const transaction = {
       id,
       date,
       type,
       amount,
       categoryId: category.id,
       note: cleanName(row.note, MAX_NAME_LENGTH),
-    }];
+    };
+    if (typeof row.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row.time)) transaction.time = row.time;
+    if (Number.isInteger(row.splitCount) && row.splitCount >= 2 && row.splitCount <= 20) transaction.splitCount = row.splitCount;
+    return [transaction];
   });
 }
 

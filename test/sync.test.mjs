@@ -166,3 +166,36 @@ test('flushSync before ready does nothing', async () => {
   globalThis.fetch = async () => { throw new Error('must not fetch before ready'); };
   assert.equal(await sync.flushSync(), false);
 });
+
+test('loadDashboardState sets ready only on valid success', async () => {
+  const sync = await import('../public/sync.mjs?dashboard-load');
+  const dashboard = { ...empty(), salary: 987654 };
+  const calls = [];
+  globalThis.fetch = async (_url, opts = {}) => {
+    calls.push(opts);
+    return response(dashboard);
+  };
+  assert.deepEqual(await sync.loadDashboardState(), { status: 'ok', state: dashboard });
+  assert.deepEqual(calls[0], { credentials: 'include' });
+  sync.queueSync(dashboard, status());
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(calls.filter((opts) => opts.method === 'PUT').length, 1);
+
+  for (const [name, result] of [
+    ['unauthenticated', response({}, 401)],
+    ['forbidden', response({}, 403)],
+    ['error', response({}, 500)],
+    ['error', null],
+  ]) {
+    const isolated = await import(`../public/sync.mjs?dashboard-${name}-${result?.status ?? 'network'}`);
+    globalThis.fetch = async (_url, opts = {}) => {
+      if (opts.method === 'PUT') throw new Error('queueSync must remain gated');
+      if (result === null) throw new Error('network failure');
+      return result;
+    };
+    const loaded = await isolated.loadDashboardState();
+    assert.deepEqual(loaded, { status: name, state: null });
+    isolated.queueSync(dashboard, status());
+    await Promise.resolve(); await Promise.resolve();
+  }
+});
