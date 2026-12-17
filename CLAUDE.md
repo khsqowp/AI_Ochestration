@@ -61,11 +61,15 @@ ochestration_finance/
 - `ochestration_finance`를 Ochestration 메인 `docker-compose.yml`에 합칠지, 지금처럼 독립 compose + external network 공유로 유지할지는 아직 독립 운영으로 유지 중.
 - git 저장소화 여부(로컬 커밋만 할지, GitHub에 올릴지) 미정.
 
-## /test 가계부 대시보드 (2026-12-17)
+## /test 가계부 대시보드 (2026-12-18)
 
-- `public/test/` (index.html, test.css, test.mjs=UI, model.mjs=집계, csv-import.mjs=CSV, data.mjs=샘플). **ADMIN 전용**: 기존 `requireAdmin` 뒤 `express.static`으로 서빙(무쿠키 401, USER 403). `/test`는 `/test/`로 리다이렉트.
-- 실데이터: `GET /api/state`(sync.mjs `loadDashboardState`) → `sanitizeState`. 모든 수정은 `queueSync`로 `PUT /api/state`. localStorage 안 씀. "샘플 보기" 토글은 data.mjs 샘플을 읽기 전용으로 보여준다. 401/403/네트워크 오류 화면 있음. DOM은 textContent로만 구성(innerHTML 미사용).
-- 매핑: 월급=`salary`; 투자 분배 기본값=메인 페이지 월급 계획과 동일한 `allocateSalary` 4개 버킷(저축투자40/비상금5/문화5/생활50, 내림). 사용자가 "설정 연동" 다이얼로그에서 행 추가/삭제/이름/비율(소수 1자리, 합계 정확히 100)을 저장하면 선택 필드 `state.dashboardAllocation:[{id,name,percent}]`(최대 12행, 이름 30자)에 영구 저장되어 월급 계획 비율을 더 이상 따라가지 않음(금액=floor(월급×%), 잔여는 미배정). "기본값으로 되돌리기"는 필드를 삭제. 필드가 없거나 합계≠100이면 sanitize가 생략=기본값. 메인 앱은 sanitizeState를 거치므로 이 필드를 보존; 월 고정액=`monthlyExpenses` 합; 연회비 KPI=`annualExpenses` 합/12(올림), 패널엔 연 금액+월 적립; 지출/도넛/월별추이/최근 10건=선택 월의 `type:'expense'` 거래(더치페이는 내 몫 기준, `summarizeLedger`·`transactionShare`); 금일=KST 오늘, 금주=KST 월~일; 월 선택은 화면 로컬 상태(저장 안 함).
-- 거래 선택 필드(하위 호환, 없어도 됨): `time`("HH:MM"), `splitCount`(정수 2~20, 더치페이 인원; 내 몫=round(amount/N), 표시 "1/N (₩몫)"). `sanitizeTransactions`가 유효할 때만 보존, 기존 v4 데이터는 그대로 로드. 메인 앱 거래 수정은 이 필드를 보존한다(`{...기존, ...새값}`). 메인 앱 원장 목록의 금액 표시는 전체 금액이고 합계는 내 몫이다.
-- CSV 업로드(브라우저에서만 파싱): UTF-8, 실패 시 EUC-KR/CP949. 헤더 자동 탐지(날짜/이용일자/거래일자…, 상호/가맹점/가맹점명…, 금액/이용금액…, 선택: 시간·분류/카테고리). 금액 `12,000원`/`₩`/괄호·음수 처리(음수=환불은 제외), 날짜+상호+금액 중복은 건너뜀, 알 수 없는 카테고리는 '기타 지출'. 미리보기 후 확정해야 추가.
-- 테스트: `test/dashboard-model.test.mjs`, `test/csv-import.test.mjs`, `test/dashboard-sample.test.mjs`(HTTP 401/200/403), persistence/calculator/sync 추가분.
+구조·데이터 레이아웃·위젯/라우트 추가법은 `docs/ARCHITECTURE.md`, 로직 감사 결과는 `docs/dashboard-logic-audit.md`.
+
+- **ADMIN 전용**: `requireAdmin` 단일 게이트(`/healthz`만 공개), `/api/*`는 `Cache-Control: private, no-store`. `test/gate.test.mjs`가 모든 라우트를 열거해 401/403/ADMIN을 검사한다.
+- 실데이터: `GET /api/state` → `sanitizeState`, 모든 변경은 `lib/store.mjs` → `queueSync`(PUT). localStorage 안 씀. "샘플 보기"는 읽기 전용 샘플. DOM은 `h()`/textContent만(innerHTML 금지).
+- **지출 의미(모든 지출 수치 공통)**: expense만, 내 몫 = `Math.round(amount/splitCount)`(항목별 half-up). 현재 지출 = 선택 월 전체(오늘 이후 날짜 포함). 금일 = KST 오늘, 금주 = KST 월~일(월·연 경계 포함), 둘 다 선택 월과 무관. 월 고정액 = `monthlyExpenses` 합, 연회비 준비 = `ceil(annualExpenses 합/12)`(메인 페이지와 동일). 도넛 % = 최대잔여법(합 100.0), 카테고리 8개 이상일 때만 상위 6 + '기타'. 월별 차트 = 선택 연도 12개월, 미래 월은 그리지 않음.
+- **상태의 선택 필드(모두 하위 호환, 없으면 키 자체가 없음)**: 거래 `time`("HH:MM"), `splitCount`(2~20), `importId`(uuid, 서버에 있는 업로드만 유지); 상태 `dashboardAllocation:[{id,name,percent}]`(최대 12행, 합계 정확히 100, 없으면 월급 계획 40/5/5/50 기본값), `merchantRules:[{key,categoryId}]`(key=정규화 상호, 최대 500, 지출 카테고리만).
+- **설정 패널(톱니바퀴)**: 월급(10만 원 단위, 0~500만), 월 고정액 항목, 연회비/연간 결제 항목(월 환산 표시), 투자 분배, 결제 카테고리(추가/이름 변경/삭제 — 삭제 시 항목은 '기타 지출'로 이동, 해당 규칙 제거; 색상 변경은 미지원), 상호명→카테고리 규칙(+규칙 다시 적용), 업로드 내역.
+- **분류 규칙**: 결제 분류를 바꿀 때 같은 상호가 더 있으면 "이 건만 / 같은 상호 모두 변경 + 규칙 저장" 선택. 우선순위: 저장된 규칙 > CSV 분류 열 > 기타 지출. 상호 정규화 = NFKC·소문자·공백 정리(`public/merchant.mjs`), 중복 키 = 날짜|정규화 상호|금액(CSV와 수동 추가 동일).
+- **CSV 업로드**: 브라우저에서 UTF-8→EUC-KR/CP949 순으로 디코드, 헤더 자동 탐지(앞 30행), 금액/날짜 다양한 형식, 취소(취소여부/상태 열, 원거래+음수 쌍 상쇄) 제외, 미리보기 후 확정. **확정 시 먼저 원본을 `POST /api/imports`로 서버에 보관**(실패하면 항목을 추가하지 않음). 서버: `data/imports/<userId>/<importId>/original.csv`(한 번만 기록, 0600), `meta.json`, 상태 변경 시 `current.csv`/`deleted.csv` 재생성(수정여부 Y/N, 삭제일시), 모든 CSV는 UTF-8 BOM + 수식 주입 방어. 사용자당 500개/200MB 상한, 5MB/파일, 텍스트만. 다운로드는 설정 > 업로드 내역(`GET /api/imports/:uuid/original.csv|current.csv|deleted.csv`). 백업은 `finance_data` 볼륨 전체(ARCHITECTURE.md 참고).
+- 테스트: `npm test`(dashboard-audit, csv-import, merchant, settings, persistence, server-imports, gate 등).
