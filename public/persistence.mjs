@@ -53,7 +53,7 @@ export function sanitizeState(value) {
   const categories = sanitizeCategories(value.categories, Array.isArray(value.categories));
   const categoryMap = new Map(categories.map((category) => [category.id, category]));
   const ledgerMonth = isMonthKey(value.ledgerMonth) ? value.ledgerMonth : defaults.ledgerMonth;
-  return {
+  const state = {
     salary,
     monthlyExpenses: sanitizeExpenses(value.monthlyExpenses),
     annualExpenses: sanitizeExpenses(value.annualExpenses),
@@ -64,6 +64,21 @@ export function sanitizeState(value) {
     transactions: sanitizeTransactions(value.transactions, categoryMap),
     ledgerMonth,
   };
+  if (Array.isArray(value.dashboardAllocation)) {
+    const seen = new Set();
+    const rows = value.dashboardAllocation.slice(0, 12).flatMap((row, index) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return [];
+      const name = cleanName(row.name, 30), percent = Number(row.percent);
+      if (!name || !Number.isFinite(percent) || percent < 0 || percent > 100) return [];
+      let id = cleanId(row.id, `alloc-${index}`);
+      if (seen.has(id)) id = `alloc-${index}`;
+      if (seen.has(id)) id = `alloc-${index}-${index}`;
+      seen.add(id);
+      return [{ id, name, percent: Math.round(percent * 10) / 10 }];
+    });
+    if (rows.length && rows.reduce((sum, row) => sum + Math.round(row.percent * 10), 0) === 1000) state.dashboardAllocation = rows;
+  }
+  return state;
 }
 
 function sanitizeSavingsPlans(rows) {

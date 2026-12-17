@@ -28,3 +28,26 @@ test('transactions retain valid optional fields and omit invalid ones without re
   assert.deepEqual(result.state.transactions, valid.transactions);
   assert.equal(result.recovery, null);
 });
+
+test('dashboard allocation round-trips and does not trigger recovery', () => {
+  const raw = { dashboardAllocation: [{ id: 'a', name: '저축', percent: 60 }, { id: 'b', name: '생활', percent: 40 }] };
+  const once = sanitizeState(raw), twice = sanitizeState(once);
+  assert.deepEqual(once.dashboardAllocation, raw.dashboardAllocation);
+  assert.deepEqual(twice, once);
+  const result = loadStateWithRecovery({ getItem: () => JSON.stringify(raw) });
+  assert.deepEqual(result.state.dashboardAllocation, raw.dashboardAllocation);
+  assert.equal(result.recovery, null);
+});
+
+test('absent dashboard allocation preserves the legacy state shape', () => {
+  const state = sanitizeState({});
+  assert.equal(Object.hasOwn(state, 'dashboardAllocation'), false);
+  const withInvalid = sanitizeState({ dashboardAllocation: [{ name: 'x', percent: 20 }] });
+  assert.deepEqual(withInvalid, state);
+});
+
+test('dashboard allocation sanitization enforces total and row limits', () => {
+  for (const rows of [[{ name: 'x', percent: 99.9 }], [{ name: 'x', percent: 100.1 }], Array.from({length:13},(_,i)=>({name:`x${i}`,percent:i===12?100:0})), [{name:'',percent:100}], [{name:'x',percent:-1}], [{name:'x',percent:101}], [{name:'x',percent:NaN}]]) {
+    assert.equal(Object.hasOwn(sanitizeState({ dashboardAllocation: rows }), 'dashboardAllocation'), false);
+  }
+});
