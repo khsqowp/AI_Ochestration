@@ -149,6 +149,16 @@ public class SecurityCalendarService {
       }
       return;
     }
+    String importedNorm = imported.title().toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+    for (SecurityCalendarEvent candidate : events.findByEventDateAndCategory(startDate, SecurityCalendarCategory.CTF)) {
+      String candidateNorm = candidate.getTitle().toLowerCase(java.util.Locale.ROOT)
+          .replaceAll("[^\\p{L}\\p{N}]", "");
+      if (candidateNorm.equals(importedNorm)) {
+        log.info("security_calendar_ctf_cross_source_duplicate_skipped sourceKey={} matchedExisting={}",
+            imported.sourceKey(), candidate.getId());
+        return;
+      }
+    }
     SecurityCalendarEvent created = new SecurityCalendarEvent(startDate, SecurityCalendarCategory.CTF,
         imported.title(), summary, sourceName, imported.url());
     created.setSourceKey(imported.sourceKey());

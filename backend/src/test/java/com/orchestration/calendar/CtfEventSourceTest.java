@@ -8,6 +8,41 @@ import org.junit.jupiter.api.Test;
 
 class CtfEventSourceTest {
   @Test
+  void ctftimeExcludesOverseasOnsiteEvents() {
+    assertThat(CtfTimeEventSource.isExcluded(true, "UAE, Dubai", "Open")).isTrue();
+  }
+
+  @Test
+  void ctftimeKeepsDomesticOnsiteEvents() {
+    assertThat(CtfTimeEventSource.isExcluded(true, "Seoul, South Korea", "Open")).isFalse();
+  }
+
+  @Test
+  void ctftimeExcludesAcademicRestrictionsForOnlineEvents() {
+    assertThat(CtfTimeEventSource.isExcluded(false, "", "Academic")).isTrue();
+  }
+
+  @Test
+  void ctftimeKeepsOpenOnlineEvents() {
+    assertThat(CtfTimeEventSource.isExcluded(false, "", "Open")).isFalse();
+  }
+
+  @Test
+  void ctftimeExcludesInvitationRestrictionsForOnlineEvents() {
+    assertThat(CtfTimeEventSource.isExcluded(false, "", "Invitation only")).isTrue();
+  }
+
+  @Test
+  void ctftimeExcludesPrequalifiedRestrictionsForOnlineEvents() {
+    assertThat(CtfTimeEventSource.isExcluded(false, "", "Prequalified")).isTrue();
+  }
+
+  @Test
+  void ctftimeKeepsIndividualOnlineEvents() {
+    assertThat(CtfTimeEventSource.isExcluded(false, "", "Individual")).isFalse();
+  }
+
+  @Test
   void ctftimeTimestampParserAcceptsExplicitOffsetsAndUtc() {
     assertThat(CtfTimeEventSource.parseTime("2027-01-01T10:00:00+00:00"))
         .isEqualTo(Instant.parse("2027-01-01T10:00:00Z"));
@@ -29,6 +64,15 @@ class CtfEventSourceTest {
     assertThat(event.startsAt()).isEqualTo(Instant.parse("2026-11-14T00:00:00Z"));
     assertThat(event.url()).isEqualTo("https://dreamhack.io/ctf/873");
     assertThat(event.details()).isEqualTo("성신여자대학교");
+  }
+
+  @Test
+  void dreamhackSkipsRestrictedEvents() throws Exception {
+    var item = new ObjectMapper().readTree("""
+        {"id":874,"title":"Restricted CTF","starts_at":"2026-11-14T09:00:00+09:00",
+         "is_restricted":true}
+        """);
+    assertThat(DreamhackCtfEventSource.parseEvent(item)).isNull();
   }
 
   @Test

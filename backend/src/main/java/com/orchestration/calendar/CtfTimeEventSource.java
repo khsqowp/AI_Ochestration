@@ -44,6 +44,10 @@ class CtfTimeEventSource implements CtfEventSource {
       if (!root.isArray()) throw new IllegalStateException("CTFtime API response was not an array");
       List<ImportedEvent> parsed = new ArrayList<>();
       for (JsonNode item : root) {
+        boolean onsite = item.path("onsite").asBoolean(false);
+        String location = text(item, "location");
+        String restrictions = text(item, "restrictions");
+        if (isExcluded(onsite, location, restrictions)) continue;
         String id = text(item, "id");
         String title = text(item, "title");
         Instant begins = parseTime(text(item, "start"));
@@ -52,7 +56,7 @@ class CtfTimeEventSource implements CtfEventSource {
         if (link == null) link = httpUrl(text(item, "ctftime_url"));
         if (id == null || title == null || begins == null || link == null) continue;
         String details = text(item, "format");
-        if (Boolean.TRUE.equals(item.path("onsite").asBoolean(false))) details = append(details, "현장 개최");
+        if (onsite) details = append(details, "현장 개최");
         parsed.add(new ImportedEvent("ctftime:" + id, title, begins, ends, link, details));
       }
       if (root.size() >= 100 && finish - start > 24L * 60 * 60) {
@@ -70,6 +74,19 @@ class CtfTimeEventSource implements CtfEventSource {
   private String text(JsonNode node, String key) {
     JsonNode value = node.get(key);
     return value == null || value.isNull() ? null : value.asText().trim();
+  }
+
+  static boolean isExcluded(boolean onsite, String location, String restrictions) {
+    String normalizedRestrictions = restrictions == null ? "" : restrictions.toLowerCase(java.util.Locale.ROOT);
+    if (normalizedRestrictions.contains("academic")
+        || normalizedRestrictions.contains("high-school")
+        || normalizedRestrictions.contains("high school")
+        || normalizedRestrictions.contains("student")
+        || normalizedRestrictions.contains("invitation")
+        || normalizedRestrictions.contains("prequalified")) return true;
+    if (!onsite) return false;
+    String normalizedLocation = location == null ? "" : location.toLowerCase(java.util.Locale.ROOT);
+    return !normalizedLocation.contains("korea") && !normalizedLocation.contains("한국");
   }
 
   static Instant parseTime(String value) {

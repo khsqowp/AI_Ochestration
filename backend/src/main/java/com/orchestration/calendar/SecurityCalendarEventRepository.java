@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 interface SecurityCalendarEventRepository extends JpaRepository<SecurityCalendarEvent, java.util.UUID> {
   java.util.Optional<SecurityCalendarEvent> findBySourceKey(String sourceKey);
+  List<SecurityCalendarEvent> findByEventDateAndCategory(LocalDate eventDate, SecurityCalendarCategory category);
   @Query("select event from SecurityCalendarEvent event where event.eventDate <= :to and ((event.eventEndDate is null and event.eventDate >= :from) or event.eventEndDate >= :from) order by event.eventDate asc")
   List<SecurityCalendarEvent> findByEventDateBetweenOrderByEventDateAsc(@Param("from") LocalDate from, @Param("to") LocalDate to);
   boolean existsByEventDateAndTitle(LocalDate eventDate, String title);

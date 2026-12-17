@@ -42,6 +42,7 @@ class DreamhackCtfEventSource implements CtfEventSource {
   }
 
   static ImportedEvent parseEvent(JsonNode item) {
+    if (item.path("is_restricted").asBoolean(false)) return null;
     JsonNode idNode = item.get("id");
     if (idNode == null || !idNode.canConvertToLong() || idNode.asLong() < 0) return null;
     String id = idNode.asText();
