@@ -1,8 +1,15 @@
 import express from "express";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { HttpError } from "../errors.mjs";
 import { detectTextEncoding } from "../encoding.mjs";
 import { QuotaError, createImport, importDir, listImports, readImportMeta, retryDirtyImports } from "../imports-store.mjs";
+
+const CSV_TYPES = ["text/csv", "text/plain", "application/octet-stream"];
+function requireCsvContentType(req, _res, next) {
+  if (!req.is(CSV_TYPES)) return next(new HttpError(415, "Content-Type은 text/csv, text/plain, application/octet-stream 중 하나여야 합니다.", "unsupported_media_type"));
+  next();
+}
 
 function parseCounts(header) {
   try {
@@ -28,7 +35,7 @@ function sendCsv(res, buffer, importId, kind, encoding) {
 
 export function importsRouter() {
   const router = express.Router();
-  router.post("/api/imports", express.raw({ type: () => true, limit: "5mb" }), async (req, res) => {
+  router.post("/api/imports", requireCsvContentType, express.raw({ type: () => true, limit: "5mb" }), async (req, res) => {
     const buffer = req.body;
     if (!Buffer.isBuffer(buffer) || buffer.length === 0) return res.status(400).json({ error: "파일이 비어 있습니다." });
     const encoding = detectTextEncoding(buffer);

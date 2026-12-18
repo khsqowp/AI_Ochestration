@@ -28,7 +28,7 @@ test('headers on /healthz, static, API 401, API 200, 404 and downloads', async (
   assert.equal(ok.status, 200); assertBase(ok, 'api 200');
   assertBase(await req('/api/nope', { cookie: C }), 'api 404');
   assertBase(await req('/api/state', { cookie: cookieFor('x', 'USER') }), 'api 403');
-  const up = await fetch(`${ctx.base}/api/imports`, { method: 'POST', headers: { cookie: C, 'content-type': 'application/octet-stream', 'x-import-counts': '{"accepted":1,"duplicate":0,"invalid":0}' }, body: 'a,b\n1,2\n' });
+  const up = await fetch(`${ctx.base}/api/imports`, { method: 'POST', headers: { 'sec-fetch-site': 'same-origin', cookie: C, 'content-type': 'application/octet-stream', 'x-import-counts': '{"accepted":1,"duplicate":0,"invalid":0}' }, body: 'a,b\n1,2\n' });
   const { importId } = await up.json();
   const dl = await req(`/api/imports/${importId}/original.csv`, { cookie: C });
   assert.equal(dl.status, 200); assertBase(dl, 'download');

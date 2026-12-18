@@ -6,7 +6,7 @@ import { STATE_BODY_LIMIT } from '../src/routes/state.mjs';
 
 const ctx = await startServer('finance-limits-');
 test.after(ctx.close);
-const put = (user, raw, revision = 0) => fetch(`${ctx.base}/api/state`, { method: 'PUT', headers: { cookie: cookieFor(user), 'content-type': 'application/json', 'if-match': `"${revision}"` }, body: raw });
+const put = (user, raw, revision = 0) => fetch(`${ctx.base}/api/state`, { method: 'PUT', headers: { 'sec-fetch-site': 'same-origin', cookie: cookieFor(user), 'content-type': 'application/json', 'if-match': `"${revision}"` }, body: raw });
 const bytesOf = (text) => Buffer.byteLength(text);
 const limitBytes = Number(STATE_BODY_LIMIT.replace(/mb$/, '')) * 1024 * 1024;
 

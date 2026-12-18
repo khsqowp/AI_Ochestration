@@ -8,7 +8,7 @@ const ctx = await startServer('finance-state-');
 test.after(ctx.close);
 const put = (user, body, { headers = {}, raw, type = 'application/json', revision } = {}) => fetch(`${ctx.base}/api/state`, {
   method: 'PUT',
-  headers: { cookie: cookieFor(user), ...(type ? { 'content-type': type } : {}), ...(revision !== undefined ? { 'if-match': `"${revision}"` } : {}), ...headers },
+  headers: { 'sec-fetch-site': 'same-origin', cookie: cookieFor(user), ...(type ? { 'content-type': type } : {}), ...(revision !== undefined ? { 'if-match': `"${revision}"` } : {}), ...headers },
   body: raw ?? JSON.stringify(body),
 });
 const get = (user) => fetch(`${ctx.base}/api/state`, { headers: { cookie: cookieFor(user) } });
@@ -53,7 +53,7 @@ test('optimistic concurrency: If-Match required, stale gets 409 with current rev
   assert.equal(body.revision, 1); assert.equal(body.code, 'revision_conflict');
   assert.equal((await put(user, fullState([entry('b')]), { revision: 'abc' })).status, 400);
   assert.equal((await put(user, { ...fullState([entry('c')]), revision: 1 })).status, 200, 'revision in body also accepted');
-  const forced = await fetch(`${ctx.base}/api/state?force=1`, { method: 'PUT', headers: { cookie: cookieFor(user), 'content-type': 'application/json', 'if-match': '"0"', 'x-force': 'yes' }, body: JSON.stringify(fullState()) });
+  const forced = await fetch(`${ctx.base}/api/state?force=1`, { method: 'PUT', headers: { 'sec-fetch-site': 'same-origin', cookie: cookieFor(user), 'content-type': 'application/json', 'if-match': '"0"', 'x-force': 'yes' }, body: JSON.stringify(fullState()) });
   assert.equal(forced.status, 409, 'no force escape hatch');
   const state = await (await get(user)).json();
   assert.equal(state.revision, 2); assert.equal(state.transactions[0].id, 'c');

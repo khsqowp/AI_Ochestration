@@ -33,7 +33,7 @@ test('the only route registered before requireAdmin is GET /healthz', () => {
 });
 
 const cookie = (role) => `orchestration_session=${jwt.sign({ sub: 'gate-user', role }, secret)}`;
-const call = (method, p, c) => fetch(`${base}${p}`, { method, headers: { ...(c ? { cookie: c } : {}), 'content-type': 'application/json' }, body: ['GET', 'HEAD'].includes(method) ? undefined : (p.includes('/api/state') ? '{}' : 'a,b\n') });
+const call = (method, p, c) => fetch(`${base}${p}`, { method, headers: { 'sec-fetch-site': 'same-origin', ...(c ? { cookie: c } : {}), 'content-type': 'application/json' }, body: ['GET', 'HEAD'].includes(method) ? undefined : (p.includes('/api/state') ? '{}' : 'a,b\n') });
 
 test('every non-public route and the static site: 401 without cookie, 403 for USER, allowed for ADMIN', async () => {
   const targets = routes.filter((r) => !r.beforeGate).flatMap((r) => r.methods.map((m) => [m.toUpperCase(), r.path.replace(':id', UUID).replace(':kind', 'original.csv')]));

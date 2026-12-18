@@ -10,9 +10,9 @@ const { runExclusive } = await import('../src/db.mjs');
 const store = await import('../src/imports-store.mjs');
 const USER = 'derived-user', C = cookieFor(USER);
 const dirOf = (id) => path.join(ctx.dataDir, 'imports', USER, id);
-const upload = async (body = 'date,merchant,amount\n2026-12-15,a,5800\n') => (await (await fetch(`${ctx.base}/api/imports`, { method: 'POST', headers: { cookie: C, 'content-type': 'application/octet-stream', 'x-filename': 'a.csv', 'x-import-counts': JSON.stringify({ accepted: 1, duplicate: 0, invalid: 0 }) }, body })).json()).importId;
+const upload = async (body = 'date,merchant,amount\n2026-12-15,a,5800\n') => (await (await fetch(`${ctx.base}/api/imports`, { method: 'POST', headers: { 'sec-fetch-site': 'same-origin', cookie: C, 'content-type': 'application/octet-stream', 'x-filename': 'a.csv', 'x-import-counts': JSON.stringify({ accepted: 1, duplicate: 0, invalid: 0 }) }, body })).json()).importId;
 const rev = async () => (await (await fetch(`${ctx.base}/api/state`, { headers: { cookie: C } })).json()).revision;
-const put = async (txs) => fetch(`${ctx.base}/api/state`, { method: 'PUT', headers: { cookie: C, 'content-type': 'application/json', 'if-match': `"${await rev()}"` }, body: JSON.stringify(fullState(txs)) });
+const put = async (txs) => fetch(`${ctx.base}/api/state`, { method: 'PUT', headers: { 'sec-fetch-site': 'same-origin', cookie: C, 'content-type': 'application/json', 'if-match': `"${await rev()}"` }, body: JSON.stringify(fullState(txs)) });
 const tx = (id, importId, o = {}) => entry(id, { importId, ...o });
 const exists = (p) => stat(p).then(() => true, () => false);
 
