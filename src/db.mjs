@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 // 사용자당 데이터 용량이 작고(JSON 하나) 사용자 수도 하나뿐이라 SQLite/별도 DB 컨테이너 없이
@@ -25,13 +25,26 @@ export async function readState(userId) {
 
 export function userQueueKey(userId) { return fileFor(userId); }
 
+async function writeAtomic(target, data) {
+  const tmp = `${target}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
+  try {
+    await writeFile(tmp, data, { mode: 0o600 });
+    await rename(tmp, target); // 쓰다 중단돼도 기존 파일이 반쯤 깨진 채로 남지 않도록 원자적 교체
+  } catch (error) {
+    await rm(tmp, { force: true }).catch(() => {}); // 이 호출이 만든 임시 파일만 정리
+    throw error;
+  }
+}
+
 // 호출자가 이미 runExclusive(userQueueKey(userId), ...) 안에 있을 때 쓴다(중첩 큐 데드락 방지).
+// 교체 직전에 이전 파일을 `<userId>.json.bak`으로 원자적으로 보존한다(롤링 1개).
 export async function writeStateRaw(userId, state) {
   const target = fileFor(userId);
-  await mkdir(dataDir(), { recursive: true });
-  const tmp = `${target}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
-  await writeFile(tmp, JSON.stringify(state));
-  await rename(tmp, target); // 쓰다 중단돼도 기존 파일이 반쯤 깨진 채로 남지 않도록 원자적 교체
+  await mkdir(dataDir(), { recursive: true, mode: 0o700 });
+  let previous = null;
+  try { previous = await readFile(target); } catch (error) { if (error.code !== "ENOENT") throw error; }
+  if (previous) await writeAtomic(`${target}.bak`, previous);
+  await writeAtomic(target, JSON.stringify(state));
 }
 
 export async function writeState(userId, state) {

@@ -55,3 +55,5 @@ dialog.dlg > header > button{width:36px;height:36px;padding:0;flex:none;font-siz
  .dlg-body :is(div,form):has(> input,> select) > input,.dlg-body :is(div,form):has(> input,> select) > select{flex:1 1 100%}
 }
 .month-nav select{min-width:92px;padding-right:30px;text-overflow:clip}
+
+.sync-banner{position:sticky;top:0;z-index:50;display:flex;gap:12px;align-items:center;justify-content:center;padding:10px 14px;background:#b3261e;color:#fff;font-size:14px}.sync-banner[hidden]{display:none}.sync-banner button{border:1px solid #fff;background:transparent;color:#fff;border-radius:8px;padding:4px 10px;cursor:pointer}

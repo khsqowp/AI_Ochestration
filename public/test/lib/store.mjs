@@ -6,6 +6,8 @@ export function createStore({ initial, statusEl, sanitize = sanitizeState, sync 
   const subscribers = new Set();
   return {
     get() { return current; },
+    // 서버 병합 결과를 화면에 반영한다(다시 서버로 보내지 않는다).
+    replace(next) { const previous = current; current = sanitize(next); for (const subscriber of subscribers) subscriber(current, previous); },
     subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); },
     update(fn) {
       const result = fn(current);

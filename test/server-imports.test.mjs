@@ -17,10 +17,11 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const cookie = (sub, role = 'ADMIN') => `orchestration_session=${jwt.sign({ sub, role }, secret)}`;
 const ADMIN = cookie('user-a'); const OTHER = cookie('user-b');
 const upload = (bytes, { cookie: c = ADMIN, counts = { accepted: 2, duplicate: 0, invalid: 0 }, name = '카드.csv' } = {}) => fetch(`${base}/api/imports`, { method: 'POST', headers: { cookie: c, 'content-type': 'application/octet-stream', 'x-filename': encodeURIComponent(name), 'x-import-counts': JSON.stringify(counts) }, body: bytes });
-const putState = (state, c = ADMIN) => fetch(`${base}/api/state`, { method: 'PUT', headers: { cookie: c, 'content-type': 'application/json' }, body: JSON.stringify(state) });
+const revisionOf = async (c) => (await (await fetch(`${base}/api/state`, { headers: { cookie: c } })).json()).revision;
+const putState = async (state, c = ADMIN, revision) => fetch(`${base}/api/state`, { method: 'PUT', headers: { cookie: c, 'content-type': 'application/json', 'if-match': `"${revision ?? await revisionOf(c)}"` }, body: JSON.stringify(state) });
 const get = (p, c = ADMIN) => fetch(`${base}${p}`, { headers: c ? { cookie: c } : {} });
 const dirOf = (userId, id) => path.join(process.env.DATA_DIR, 'imports', userId, id);
-const stateWith = (txs, extra = {}) => ({ salary: 2500000, categories: [{ id: 'expense-food', name: '식비', kind: 'expense' }, { id: 'expense-shopping', name: '쇼핑', kind: 'expense' }], transactions: txs, ...extra });
+const stateWith = (txs, extra = {}) => ({ salary: 2500000, monthlyExpenses: [], annualExpenses: [], categories: [{ id: 'expense-food', name: '식비', kind: 'expense' }, { id: 'expense-shopping', name: '쇼핑', kind: 'expense' }], transactions: txs, ...extra });
 const tx = (id, importId, o = {}) => ({ id, importId, date: '2026-12-15', type: 'expense', amount: 5800, categoryId: 'expense-food', note: '=HYPERLINK("x")', ...o });
 
 // cp949 bytes for "날짜,상호,금액\n" + ascii row
@@ -114,7 +115,10 @@ test('current.csv / deleted.csv regenerate after edit, recategorize, delete; ori
 
 test('concurrent PUTs leave valid derived files and state', async () => {
   const { importId } = await (await upload('d,m,a\n')).json();
-  await Promise.all(Array.from({ length: 20 }, (_, i) => putState(stateWith([tx('t1', importId, { amount: 1000 + i })]))));
+  const revision = await revisionOf(ADMIN);
+  const results = await Promise.all(Array.from({ length: 20 }, (_, i) => putState(stateWith([tx('t1', importId, { amount: 1000 + i })]), ADMIN, revision)));
+  assert.equal(results.filter((r) => r.status === 200).length, 1, 'exactly one writer wins the revision');
+  assert.equal(results.filter((r) => r.status === 409).length, 19);
   const state = await (await get('/api/state')).json();
   assert.equal(state.transactions.length, 1);
   const current = await readFile(path.join(dirOf('user-a', importId), 'current.csv'), 'utf8');

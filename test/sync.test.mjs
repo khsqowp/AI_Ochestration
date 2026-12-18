@@ -2,6 +2,8 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { DEFAULT_SALARY } from '../public/calculator.mjs';
 
 const empty = () => ({ salary: DEFAULT_SALARY, transactions: [], monthlyExpenses: [], annualExpenses: [] });
+// fetch 응답 처리 단계(json 파싱 등)가 늘어도 깨지지 않도록 마이크로태스크를 충분히 비운다.
+const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 const status = () => ({ textContent: '' });
 const response = (body, statusCode = 200) => ({ status: statusCode, ok: statusCode >= 200 && statusCode < 300, json: async () => body });
 
@@ -42,8 +44,7 @@ test('queueSync sends a PUT immediately, with no debounce window, once ready', a
   // No setTimeout/debounce wait at all — the PUT must already have been issued
   // synchronously (fetch invoked) by the time queueSync returns control, modulo
   // microtask scheduling. Give only a microtask tick, never a timer.
-  await Promise.resolve(); await Promise.resolve();
-  assert.equal(puts.length, 1);
+  await settle();assert.equal(puts.length, 1);
   assert.deepEqual(puts[0], edited);
 });
 
@@ -52,12 +53,10 @@ test('queueSync is gated by ready: nothing is sent before syncOnLoad resolves', 
   let puts = 0;
   globalThis.fetch = async (_url, opts = {}) => { if (opts.method === 'PUT') puts++; return response({}, 401); };
   sync.queueSync({ ...empty(), salary: 1_000_000 }, status());
-  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
-  assert.equal(puts, 0, 'queueSync before syncOnLoad resolves must not push');
+  await settle();assert.equal(puts, 0, 'queueSync before syncOnLoad resolves must not push');
   await sync.syncOnLoad(empty(), status());
   sync.queueSync({ ...empty(), salary: 2_000_000 }, status());
-  await Promise.resolve(); await Promise.resolve();
-  assert.equal(puts, 1, 'queueSync after ready must push immediately');
+  await settle();assert.equal(puts, 1, 'queueSync after ready must push immediately');
 });
 
 test('rapid-fire queueSync calls while a send is in flight coalesce to the latest state, never overlapping', async () => {
@@ -78,26 +77,21 @@ test('rapid-fire queueSync calls while a send is in flight coalesce to the lates
   sync.queueSync({ ...empty(), salary: 1 }, status());
   sync.queueSync({ ...empty(), salary: 2 }, status());
   sync.queueSync({ ...empty(), salary: 3 }, status());
-  await Promise.resolve(); await Promise.resolve();
-
-  // Only one request should have gone out so far (the loop is serialized — it never
+  await settle();// Only one request should have gone out so far (the loop is serialized — it never
   // starts a second fetch before the first settles), and it must never be more than
   // one in flight at a time.
   assert.equal(puts.length, 1);
   assert.equal(pending.length, 1);
 
   pending[0].resolve();
-  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
-
-  // Once the first settles, the loop sends exactly one more request carrying the
+  await settle();// Once the first settles, the loop sends exactly one more request carrying the
   // *latest* queued state (salary 3) — the intermediate salary:2 edit is coalesced
   // away rather than sent as a separate request.
   assert.equal(puts.length, 2);
   assert.equal(puts[1].salary, 3);
 
   pending[1].resolve();
-  await Promise.resolve(); await Promise.resolve();
-  assert.equal(puts.length, 2, 'no further requests once nothing is dirty');
+  await settle();assert.equal(puts.length, 2, 'no further requests once nothing is dirty');
 });
 
 test('a stale, late-arriving response never overwrites the status set by a newer send', async () => {
@@ -118,8 +112,7 @@ test('a stale, late-arriving response never overwrites the status set by a newer
 
   // First edit: its PUT starts and is in flight (not yet resolved).
   sync.queueSync({ ...empty(), salary: 10 }, statusEl);
-  await Promise.resolve(); await Promise.resolve();
-  assert.equal(puts.length, 1);
+  await settle();assert.equal(puts.length, 1);
 
   // Second edit queued while the first is still in flight.
   sync.queueSync({ ...empty(), salary: 20 }, statusEl);
@@ -127,8 +120,7 @@ test('a stale, late-arriving response never overwrites the status set by a newer
   // Simulate pagehide: flushSync forces the latest (salary: 20) state out immediately
   // as its own request, rather than waiting for the first one to settle.
   const flushed = sync.flushSync();
-  await Promise.resolve(); await Promise.resolve();
-  assert.equal(puts.length, 2);
+  await settle();assert.equal(puts.length, 2);
   assert.equal(puts[1].salary, 20);
 
   // The newer request (salary: 20) resolves successfully first...
@@ -142,8 +134,7 @@ test('a stale, late-arriving response never overwrites the status set by a newer
   // already shown for the newer, superseding send.
   pending[0].result = response({}, 500);
   pending[0].resolve();
-  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
-  assert.equal(statusEl.textContent, '계정과 동기화됩니다.', 'stale response must not regress the UI status');
+  await settle();assert.equal(statusEl.textContent, '계정과 동기화됩니다.', 'stale response must not regress the UI status');
 });
 
 test('flushSync is a safe no-op once the only pending edit already went out (keepalive covers it)', async () => {
@@ -152,8 +143,7 @@ test('flushSync is a safe no-op once the only pending edit already went out (kee
   globalThis.fetch = async (_url, opts = {}) => { if (opts.method === 'PUT') puts.push(opts); return response(opts.method === 'PUT' ? {} : empty(), opts.method === 'PUT' ? 200 : 401); };
   await sync.syncOnLoad(empty(), status());
   sync.queueSync({ ...empty(), salary: 42 }, status());
-  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
-  assert.equal(puts.length, 1);
+  await settle();assert.equal(puts.length, 1);
   assert.equal(puts[0].keepalive, true, 'every push must be keepalive so it survives unload');
   // The edit already went out and settled — nothing left dirty, nothing in flight —
   // so flushSync has nothing to do and must not issue a second request.
@@ -178,8 +168,7 @@ test('loadDashboardState sets ready only on valid success', async () => {
   assert.deepEqual(await sync.loadDashboardState(), { status: 'ok', state: dashboard });
   assert.deepEqual(calls[0], { credentials: 'include' });
   sync.queueSync(dashboard, status());
-  await Promise.resolve(); await Promise.resolve();
-  assert.equal(calls.filter((opts) => opts.method === 'PUT').length, 1);
+  await settle();assert.equal(calls.filter((opts) => opts.method === 'PUT').length, 1);
 
   for (const [name, result] of [
     ['unauthenticated', response({}, 401)],
@@ -196,6 +185,5 @@ test('loadDashboardState sets ready only on valid success', async () => {
     const loaded = await isolated.loadDashboardState();
     assert.deepEqual(loaded, { status: name, state: null });
     isolated.queueSync(dashboard, status());
-    await Promise.resolve(); await Promise.resolve();
-  }
+    await settle();}
 });

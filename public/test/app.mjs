@@ -3,7 +3,8 @@ import { createStore } from './lib/store.mjs';
 import widgets from './widgets/registry.mjs';
 import { buildDashboard, sampleView, kstDateKey, kstMonthKey, monthShift } from './model.mjs';
 import { sanitizeState } from '../persistence.mjs';
-import { loadDashboardState } from '../sync.mjs';
+import { loadDashboardState, setMergeHandler } from '../sync.mjs';
+import { installSyncBanner } from '../sync-banner.mjs';
 import { openEditDialog } from './dialogs/edit-dialog.mjs';
 import { openImportDialog } from './dialogs/import-dialog.mjs';
 import { openSettings } from './settings/index.mjs';
@@ -21,7 +22,7 @@ async function boot() {
     $('#gate-text').textContent = messages[result.status] || messages.error; $('#retry').hidden = result.status !== 'error'; $('#gate').hidden = false; return;
   }
   store = createStore({ initial: sanitizeState(result.state), statusEl });
-  root.hidden = false; mountHeader(); render(); store.subscribe(render);
+  root.hidden = false; mountHeader(); render(); store.subscribe(render); setMergeHandler((merged) => store.replace(merged));
 }
 function mountHeader() {
   const title = $('#title-area'), nav = $('#month-nav'), actions = $('#actions');
@@ -42,4 +43,5 @@ function ctx(){return {month,todayKey:kstDateKey(),sample,view:sample?sampleView
 function render(){if(!store)return;const context=ctx();$('#sample-badge').hidden=!sample;$('#actions').querySelectorAll('button').forEach((b,i)=>{if(i>0)b.disabled=sample});$('.btn-primary').disabled=sample;for(const widget of widgets){const area=$(`#area-${widget.area}`);let target;if(widget.area==='kpis')target=area;else{target=$(`#w-${widget.id}`);if(!target){target=h('article',{class:'panel',id:`w-${widget.id}`});area.append(target)}}const data=widget.compute(context.view,context);widget.render(target,data,context)}}
 $('#retry').addEventListener('click',boot);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()}); window.addEventListener('focus',render);
+installSyncBanner();
 boot();

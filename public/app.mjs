@@ -16,7 +16,8 @@ import {
   summarizeExpenses,
 } from './calculator.mjs';
 import { createDefaultState, currentMonthKey, loadStateWithRecovery, saveState } from './persistence.mjs';
-import { flushSync, queueSync, syncOnLoad } from './sync.mjs';
+import { flushSync, queueSync, setMergeHandler, syncOnLoad } from './sync.mjs';
+import { installSyncBanner } from './sync-banner.mjs';
 
 const salaryInput = document.querySelector('#salary-input');
 const salarySlider = document.querySelector('#salary-slider');
@@ -723,6 +724,16 @@ transactionDate.value = dateForMonth(ledgerMonth);
 render();
 persist();
 salarySlider.step = String(SALARY_STEP);
+
+installSyncBanner();
+setMergeHandler((merged) => {
+  if (recovery) return;
+  Object.assign(state, merged);
+  salary = state.salary;
+  ledgerMonth = state.ledgerMonth;
+  render();
+  saveState(state);
+});
 
 syncOnLoad(state, syncStatus).then((serverState) => {
   if (!serverState || recovery) return;

@@ -36,3 +36,12 @@ test('plain state return is treated as successful update', () => {
   assert.equal(result.ok, true);
   assert.deepEqual(result.state.transactions, [3]);
 });
+
+test('replace() applies a merged state to subscribers without syncing', () => {
+  const calls = []; const seen = [];
+  const store = createStore({ initial, sanitize: identity, sync: (...a) => calls.push(a) });
+  store.subscribe((next) => seen.push(next));
+  store.replace({ transactions: [1, 2] });
+  assert.deepEqual(store.get(), { transactions: [1, 2] });
+  assert.equal(seen.length, 1); assert.equal(calls.length, 0);
+});
