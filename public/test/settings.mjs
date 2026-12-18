@@ -1,6 +1,8 @@
 import { MAX_EXPENSE_AMOUNT, MIN_SALARY, MAX_SALARY, SALARY_STEP } from '../calculator.mjs';
 import { normalizeMerchant, upsertRule, applyRules } from '../merchant.mjs';
 
+// 앱의 다른 곳(대화상자 등)과 같은 ID 생성기. 호출부가 makeId를 안 넘겨도 동작한다.
+const newId = () => crypto.randomUUID();
 const fail = (error) => ({ ok: false, error });
 const nameValue = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
 const validName = (value, max) => { const name = nameValue(value, max); return name ? name : null; };
@@ -13,7 +15,7 @@ export function setSalary(state, n) {
     ? { ok: true, state: { ...state, salary: n } } : fail('월급은 10만 원 단위로 0~500만 원 사이에서 입력해 주세요.');
 }
 export function monthlyEquivalent(amount) { return Math.ceil(amount / 12); }
-export function addExpenseItem(state, list, item, makeId) {
+export function addExpenseItem(state, list, item, makeId = newId) {
   const name = validName(item?.name, 80);
   if (!listName(list)) return fail('지출 항목을 확인해 주세요.');
   if (!name) return fail('이름을 입력해 주세요.');
@@ -32,7 +34,7 @@ export function removeExpenseItem(state, list, id) {
   if (!listName(list) || !(state[list] ?? []).some(x => x.id === id)) return fail('지출 항목을 찾을 수 없습니다.');
   return { ok: true, state: { ...state, [list]: state[list].filter(x => x.id !== id) } };
 }
-export function addCategory(state, value, makeId) {
+export function addCategory(state, value, makeId = newId) {
   const name = validName(value, 40);
   if (!name) return fail('카테고리 이름을 입력해 주세요.');
   if (state.categories.some(c => c.kind === 'expense' && c.name.toLocaleLowerCase() === name.toLocaleLowerCase())) return fail('이미 있는 카테고리입니다.');
