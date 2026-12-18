@@ -1,10 +1,9 @@
 services:
   finance:
-    mem_limit: 256m
-    memswap_limit: 256m
-    pids_limit: 64
-    oom_score_adj: 0
     build: .
+    # deploy.sh가 커밋 sha 12자리로 태그를 붙여 빌드한다(롤백용으로 이전 태그 이미지를 남긴다). 수동 실행은 latest.
+    image: ochestration_finance-finance:${IMAGE_TAG:-latest}
+    init: true
     env_file:
       - path: .env
         required: false
@@ -13,10 +12,23 @@ services:
       DATA_DIR: /app/data
     volumes:
       - finance_data:/app/data
+    # 호스트에는 루프백으로만 연다(로컬 디버그/deploy.sh 헬스체크). 실제 cloudflared 접근은 ochestration_app 네트워크의 서비스명(finance:5555).
     ports:
-      - "5555:5555" # 로컬 디버그용. 실제 cloudflared 경유 접근은 ochestration_app 네트워크의 서비스명(finance)으로 간다.
+      - "127.0.0.1:5555:5555"
     networks: [app]
     restart: unless-stopped
+    # 컨테이너 격리: 비root(Dockerfile USER node), 읽기 전용 루트, 모든 capability 제거, 권한 상승 금지.
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1.0
+    pids_limit: 64
+    oom_score_adj: 0
 
 volumes:
   finance_data:
