@@ -57,6 +57,18 @@ const categoryForm = document.querySelector('#category-form');
 const categoryList = document.querySelector('#category-list');
 const categoryStatus = document.querySelector('#category-status');
 
+// 라벨/값 한 줄. innerHTML을 쓰지 않는다 — 어떤 문자열도 마크업으로 해석되지 않게 textContent만 사용.
+function labeledRow(className, label, value) {
+  const row = document.createElement('div');
+  row.className = className;
+  const left = document.createElement('span');
+  left.textContent = label;
+  const right = document.createElement('strong');
+  right.textContent = value;
+  row.append(left, right);
+  return row;
+}
+
 const loadedState = loadStateWithRecovery();
 const state = loadedState.state;
 let recovery = loadedState.recovery;
@@ -131,7 +143,11 @@ function renderAllocations(allocation) {
     description.textContent = bucket.description;
     const amount = document.createElement('p');
     amount.className = 'allocation-amount';
-    amount.innerHTML = `<strong>${formatWon(bucket.amount)}</strong><span>원 / 월</span>`;
+    const amountValue = document.createElement('strong');
+    amountValue.textContent = formatWon(bucket.amount);
+    const amountUnit = document.createElement('span');
+    amountUnit.textContent = '원 / 월';
+    amount.append(amountValue, amountUnit);
     const track = document.createElement('div');
     track.className = 'allocation-track';
     track.setAttribute('aria-label', `월급의 ${bucket.percent}%`);
@@ -438,9 +454,7 @@ function render() {
     ['2년 뒤', projection.twoYears],
     ['3년 뒤', projection.threeYears],
   ].map(([label, amount]) => {
-    const item = document.createElement('div');
-    item.className = 'projection-item';
-    item.innerHTML = `<span>${label}</span><strong>${formatWon(amount)}원</strong>`;
+    const item = labeledRow('projection-item', label, `${formatWon(amount)}원`);
     return item;
   }));
 
@@ -458,23 +472,12 @@ function render() {
   document.querySelector('#savings-plan-warning').hidden = savingsPlan.remainder >= 0;
 
   summaryList.replaceChildren(...allocation.buckets.map((bucket) => {
-    const row = document.createElement('div');
-    row.className = 'summary-row';
-    row.innerHTML = `<span>${bucket.icon} ${bucket.label} ${bucket.percent}%</span><strong>${formatWon(bucket.amount)}원</strong>`;
-    return row;
+    return labeledRow('summary-row', `${bucket.icon} ${bucket.label} ${bucket.percent}%`, `${formatWon(bucket.amount)}원`);
   }));
-  const expenseRow = document.createElement('div');
-  expenseRow.className = 'summary-row';
-  expenseRow.innerHTML = `<span>고정지출 월 부담</span><strong>−${formatWon(expenses.fixedMonthlyBurden)}원</strong>`;
-  const remainder = document.createElement('div');
-  remainder.className = `summary-row summary-total${expenses.livingRemainder < 0 ? ' over-budget' : ''}`;
-  remainder.innerHTML = `<span>생활비 배정 후 잔액</span><strong>${expenses.livingRemainder < 0 ? '−' : ''}${formatWon(Math.abs(expenses.livingRemainder))}원</strong>`;
-  const allocatedTotal = document.createElement('div');
-  allocatedTotal.className = 'summary-row summary-muted';
-  allocatedTotal.innerHTML = `<span>배분 합계</span><strong>${formatWon(allocation.total)}원</strong>`;
-  const savingsPlanRow = document.createElement('div');
-  savingsPlanRow.className = 'summary-row';
-  savingsPlanRow.innerHTML = `<span>등록한 월 저축 계획</span><strong>${formatWon(savingsPlan.monthlyTotal)}원</strong>`;
+  const expenseRow = labeledRow('summary-row', '고정지출 월 부담', `−${formatWon(expenses.fixedMonthlyBurden)}원`);
+  const remainder = labeledRow(`summary-row summary-total${expenses.livingRemainder < 0 ? ' over-budget' : ''}`, '생활비 배정 후 잔액', `${expenses.livingRemainder < 0 ? '−' : ''}${formatWon(Math.abs(expenses.livingRemainder))}원`);
+  const allocatedTotal = labeledRow('summary-row summary-muted', '배분 합계', `${formatWon(allocation.total)}원`);
+  const savingsPlanRow = labeledRow('summary-row', '등록한 월 저축 계획', `${formatWon(savingsPlan.monthlyTotal)}원`);
   summaryList.append(savingsPlanRow, expenseRow, remainder, allocatedTotal);
 
   document.querySelector('#overspend-warning').hidden = expenses.livingRemainder >= 0;
