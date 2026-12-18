@@ -15,6 +15,14 @@ export function setSalary(state, n) {
     ? { ok: true, state: { ...state, salary: n } } : fail('월급은 10만 원 단위로 0~500만 원 사이에서 입력해 주세요.');
 }
 export function monthlyEquivalent(amount) { return Math.ceil(amount / 12); }
+// 연 항목의 월 환산: 각 항목은 원 단위 올림, 월 적립액은 "연 합계를 12로 나눠 한 번 올림"한다.
+// 항목별 올림의 합(itemsSum)은 월 적립액(total)보다 최대 항목 수 - 1원까지 클 수 있어 그 차이(roundingGap)를 따로 보여준다.
+export function annualBreakdown(items) {
+  const rows = items.map((item) => ({ id: item.id, monthly: monthlyEquivalent(item.amount) }));
+  const itemsSum = rows.reduce((n, row) => n + row.monthly, 0);
+  const total = monthlyEquivalent(items.reduce((n, item) => n + item.amount, 0));
+  return { rows, itemsSum, total, roundingGap: itemsSum - total };
+}
 export function addExpenseItem(state, list, item, makeId = newId) {
   const name = validName(item?.name, 80);
   if (!listName(list)) return fail('지출 항목을 확인해 주세요.');

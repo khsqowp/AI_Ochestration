@@ -5,6 +5,14 @@ import { formatWon, sampleKpis, sampleMonthly, sampleRecent, categories as sampl
 export function kstDateKey(now = new Date()) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(x=>[x.type,x.value])); return `${p.year}-${p.month}-${p.day}`; }
 export function kstMonthKey(now = new Date()) { return kstDateKey(now).slice(0,7); }
 export function monthShift(key, delta) { const [y,m]=key.split('-').map(Number), d=new Date(Date.UTC(y,m-1+delta,1)); return d.toISOString().slice(0,7); }
+// 연도 드롭다운: 오늘 기준 ±3년 + 데이터에 있는 모든 연도 + 지금 선택한 연도(선택값이 목록에서 사라지지 않게).
+export function yearOptions(state, todayKey, selectedMonth) {
+  const years = new Set(), current = Number(todayKey.slice(0, 4));
+  for (let i = -3; i <= 3; i++) years.add(current + i);
+  for (const tx of state?.transactions ?? []) { const y = Number(String(tx.date).slice(0, 4)); if (Number.isInteger(y)) years.add(y); }
+  if (selectedMonth) years.add(Number(selectedMonth.slice(0, 4)));
+  return [...years].filter((y) => Number.isInteger(y)).sort((a, b) => a - b);
+}
 export function weekRange(key) { const d=new Date(`${key}T00:00:00Z`), day=(d.getUTCDay()+6)%7; d.setUTCDate(d.getUTCDate()-day); const start=d.toISOString().slice(0,10); d.setUTCDate(d.getUTCDate()+6); return {start,end:d.toISOString().slice(0,10)}; }
 export function dutchLabel(tx) { return tx.splitCount ? `1/${tx.splitCount} (${formatWon(transactionShare(tx))})` : null; }
 export function formatWhen(date,time) { const d=new Date(`${date}T00:00:00Z`); return `${date.replaceAll('-','.')} (${['일','월','화','수','목','금','토'][d.getUTCDay()]})${time ? ` ${time}` : ''}`; }

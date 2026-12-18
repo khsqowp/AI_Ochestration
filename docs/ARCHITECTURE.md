@@ -7,15 +7,18 @@
 
 ## 데이터 레이아웃 (볼륨 `finance_data` → 컨테이너 `/app/data`)
 ```
-data/<userId>.json                         # 사용자 상태(sanitize된 JSON)
+data/<userId>.json                         # 사용자 상태(sanitize된 JSON) + 서버 revision
+data/<userId>.json.bak                     # 직전 상태(롤링 1개, 0600)
 data/imports/<userId>/<importId>/
   original.csv   # 업로드 원본, 한 번만 기록(0600), 수정·덮어쓰기 없음
   meta.json      # importId, 표시용 파일명, uploadedAt, sha256, bytes, counts, encoding
   baseline.json  # 이 업로드로 생긴 항목의 최초 모습(한 번만 기록)
+  last.json      # 마지막 재생성 시점의 항목(삭제 로그에 '마지막 값'을 남기기 위한 보조)
+  dirty.json     # 파생 CSV 재생성 실패 표시(성공하면 삭제 — 앱이 지우는 유일한 파일)
   current.csv    # 상태에서 파생(수정/삭제/분류 변경 반영, 수정여부 Y/N)
   deleted.csv, deleted.json   # 삭제된 항목(deletedAt 포함, 추가만 됨)
 ```
-앱 코드는 어떤 파일도 삭제하지 않는다. 사용자당 상한: 500개 / 200MB(`IMPORT_MAX_COUNT`, `IMPORT_MAX_BYTES`로 조정). **백업**: `finance_data` 볼륨 전체를 백업한다(예: `docker run --rm -v finance_data:/d -v "$PWD":/b alpine tar czf /b/finance_data.tgz -C /d .`). 볼륨은 `docker compose up -d --build`로 지워지지 않는다(`down -v` 금지).
+앱 코드는 사용자 데이터 파일을 삭제하지 않는다(`dirty.json` 표시 파일만 예외). 사용자당 상한: 500개 / 200MB(`IMPORT_MAX_COUNT`, `IMPORT_MAX_BYTES`로 조정). **백업**: `finance_data` 볼륨 전체를 백업한다(예: `docker run --rm -v finance_data:/d -v "$PWD":/b alpine tar czf /b/finance_data.tgz -C /d .`). 볼륨은 `docker compose up -d --build`로 지워지지 않는다(`down -v` 금지).
 
 ## 클라이언트 (`public/test/`)
 - 순수 로직(DOM 없음, node 테스트 대상): `model.mjs`(집계·KST·주/월), `allocation.mjs`, `csv-import.mjs`, `settings.mjs`(상태 변경 함수들), `../merchant.mjs`(상호 정규화·규칙), `dialogs/helpers.mjs`, `dialogs/upload.mjs`.

@@ -1,7 +1,7 @@
 import { h } from '../lib/dom.mjs';
 import { openDialog } from '../lib/dialog.mjs';
 import { decodeCsvBufferWithEncoding, parseCsvTextWithMeta, checkImportBuffer, buildImportPreview, commitImport } from '../csv-import.mjs';
-import { uploadImportFile, attachImportId } from './upload.mjs';
+import { uploadImportFile, attachImportId, importNotice } from './upload.mjs';
 
 export async function openImportDialog(store, file) {
   let preview, buffer, encoding;
@@ -31,11 +31,10 @@ export async function openImportDialog(store, file) {
       button.disabled = true;
       const uploaded = await uploadImportFile(file, buffer, { accepted: preview.counts.ok, duplicate: preview.counts.duplicate, invalid: preview.counts.invalid }, encoding);
       if (!uploaded.ok) { message.textContent = uploaded.error; button.disabled = false; return; }
-      if (uploaded.duplicateOf?.length) message.textContent = '같은 파일을 이전에 업로드한 적이 있습니다';
       const accepted = attachImportId(preview.rows.filter((row) => row.status === 'ok').map((row) => row.tx), uploaded.importId);
       const importedPreview = { ...preview, rows: preview.rows.filter((row) => row.status !== 'ok').concat(accepted.map((tx, index) => ({ ...preview.rows.filter((row) => row.status === 'ok')[index], tx }))) };
       store.update((state) => ({ ...state, transactions: commitImport(state, importedPreview) }));
-      close({ added: accepted.length, importId: uploaded.importId });
+      close({ added: accepted.length, importId: uploaded.importId, duplicateOf: uploaded.duplicateOf ?? [], notice: importNotice({ added: accepted.length, duplicateOf: uploaded.duplicateOf }) });
     } }, '확정');
     body.append(button);
   } }).then((result) => result);

@@ -20,7 +20,10 @@
 - 이 앱(`src/auth.mjs`)은 그 쿠키를 받아 메인 앱과 **동일한 `JWT_SECRET`**으로 HS256 서명을 검증하고 `sub`(userId)를 꺼내 쓴다. 검증 실패/쿠키 없음 → `/api/state`는 401, 화면은 비로그인 모드(localStorage만)로 동작.
 - 데이터 저장: SQLite나 별도 DB 컨테이너 대신 **사용자당 JSON 파일 하나** (`src/db.mjs`, Docker volume `finance_data:/app/data`). 사용자가 한 명뿐이고 데이터량도 작아서 이걸로 충분 — 과설계 피함. 쓰기는 temp 파일 + rename으로 원자적.
 - 클라이언트(`public/sync.mjs`): 로드 시 `GET /api/state` 시도 → 인증 안 됨(401)이면 지금처럼 로컬만 사용(`#sync-status`에 안내). 인증되고 서버에 실데이터 있으면 그걸로 로컬을 덮어씀. 인증됐는데 서버가 비어있고 로컬에 기존 기록이 있으면(첫 로그인 상황) 반대로 로컬 → 서버로 올려 보존. 이후 모든 변경은 `localStorage` 저장 + 서버 PUT 둘 다 실행(800ms 디바운스는 2026-11-12에 제거됨 — 위 항목 참고, 이 문장은 낡은 서술이었음).
-- 여러 기기에서 동시에 다르게 고치는 충돌 처리는 없음(단순 마지막 저장이 이김) — 개인 단일 사용자 도구라 지금은 그걸로 충분하다고 판단.
+- **동시 수정 충돌(2026-12-18 Phase 1)**: 상태 파일에 서버 `revision`(단조 정수, 옛 파일은 0)이 같이 저장된다. `GET /api/state`는 본문 `revision` + `ETag`를 주고, `PUT /api/state`는 `If-Match: "<rev>"`(또는 본문 `revision`)가 **필수**(없으면 428, 오래됐으면 409 `revision_conflict` + 현재 revision). `force` 같은 우회는 없다. 클라이언트(`public/sync.mjs`+`merge.mjs`)는 409를 받으면 서버 최신본을 받아 id/key 단위 3-way 병합(내가 건드린 항목만 내 것, 나머지는 서버 것) 후 재전송하고, 같은 항목을 양쪽이 다르게 바꿔 병합 불가면 **덮어쓰지 않고** 충돌 배너를 띄우고 새로고침 전까지 멈춘다.
+- **PUT 검증**: `Content-Type: application/json` 아니면 415, JSON 깨짐/배열/누락 필수 키(salary, monthlyExpenses, annualExpenses, categories, transactions) 400 — 나쁜 본문이 기본 상태로 기존 데이터를 덮는 일은 없다. 이전 파일은 쓰기 직전에 `<userId>.json.bak`(0600, 롤링 1개)으로 원자적 보존. 한 요청에서 거래가 50% 넘게 줄면(이전 10건 이상일 때만) `X-Confirm-Shrink: yes` 없이는 409 `shrink_confirmation_required`(현재 UI에는 전체삭제/복원 기능이 없어 사고 방지용). 본문 한도 8MB(스키마 최대 10,000행 최악 크기 ×1.25 이상 — `test/state-limits.test.mjs`가 계산), 초과는 413 `payload_too_large`.
+- **저장 실패 표시**: 2xx가 아닌 모든 PUT 결과는 사라지지 않는 배너(`public/sync-banner.mjs`, "저장 실패 — 새로고침하면 변경이 사라질 수 있습니다" + 다시 시도)로 보인다. 
+- **파생 CSV 실패**: 상태 저장은 유지, 응답에 `warnings:[{code:'derived_files_failed', importIds}]`, 로그(JSON 한 줄), import 디렉터리에 `dirty.json` 표시 → 다음 PUT / `GET /api/imports` / 수정본·삭제본 다운로드 / 서버 기동 스윕(`sweepDirtyImports`)에서 재생성. 삭제 로그는 지워지기 직전의 마지막 값을 기록(`last.json` 보조 스냅샷).
 
 ## ⚠️ 반드시 확인할 것 — Cloudflare Service URL
 
