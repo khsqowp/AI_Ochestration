@@ -1,16 +1,20 @@
 # 구조 요약
 
 ## 서버 (Express 5, `src/`)
-- `src/index.js` — `createApp().listen()`만 한다. `src/app.mjs` — 앱 조립: `/healthz`(공개) → **`requireAdmin` 단일 게이트** → `/api` no-store → JSON 파서 → 라우터 → 정적 파일. 새 라우트는 반드시 게이트 뒤(`test/gate.test.mjs`가 모든 라우트를 열거해 401/403/ADMIN 허용을 검사하고, 게이트 앞에 등록된 라우트가 `/healthz` 외에 있으면 실패).
-- `src/routes/state.mjs` — `GET/PUT /api/state`. `src/routes/imports.mjs` — `POST /api/imports`(원본 CSV 보관), `GET /api/imports`, `GET /api/imports/:id/{original,current,deleted}.csv`.
-- `src/db.mjs` — 사용자별 상태 파일 + `runExclusive(key, fn)` 쓰기 큐. `src/imports-store.mjs` — 업로드 보관/파생 CSV. `src/csv.mjs` — CSV 직렬화(BOM, 따옴표, 수식 주입 방어).
+- `src/index.js` — 기동: 설정 검증(`assertAuthConfig`, 실패 시 listen 전 종료) → 데이터 권한 스윕 → `listen` → 파생 CSV 재시도 스윕 + 고아 import 보고. `uncaughtException`/`unhandledRejection`은 기록 후 비정상 종료(컨테이너 재시작), SIGTERM은 우아한 종료.
+- `src/app.mjs` — 미들웨어 순서(중요): 보안 헤더 → 거부 응답 감사 → `/healthz`(공개) → IP별 일반 rate limit → **`requireAdmin` 단일 게이트** → Origin(CSRF) 가드 → 쓰기 경로별 rate limit → `/api` no-store → 라우터 → 정적 파일(HTML no-store) → `/api` JSON 404 → 전역 오류 핸들러. 새 라우트는 반드시 게이트 뒤(`test/gate.test.mjs`가 모든 라우트를 열거해 401/403/ADMIN 허용을 검사하고, 게이트 앞에 등록된 라우트가 `/healthz` 외에 있으면 실패).
+- `src/routes/state.mjs` — `GET/PUT /api/state`(revision/If-Match, 검증, 축소 가드, .bak). `src/routes/imports.mjs` — `POST /api/imports`(원본 CSV 보관, 서버가 행 수 계산), `GET /api/imports`, `GET /api/imports/:id/{original,current,deleted}.csv`.
+- `src/auth.mjs`(JWT 검증), `src/origin-guard.mjs`, `src/security-headers.mjs`, `src/rate-limit.mjs`(토큰 버킷, CF-Connecting-IP는 사설 피어에서만), `src/audit.mjs`(JSON 라인 감사 로그, 5MB×5 순환, 허용 필드만), `src/error-handler.mjs`+`src/errors.mjs`(타입 있는 HttpError, 500은 requestId만), `src/permissions.mjs`(0600/0700 스윕), `src/encoding.mjs`(UTF-8/CP949 판정).
+- `src/db.mjs` — 사용자별 상태 파일(원자적 교체, 롤링 .bak) + `runExclusive(key, fn)` 쓰기 큐. `src/imports-store.mjs` — 업로드(임시 디렉터리+fsync+rename), 사용량 기반 쿼터, 파생 CSV(+실패 시 dirty 표시/재시도), 고아 보고. `src/csv.mjs` — CSV 직렬화(BOM, 따옴표, 수식 주입 방어).
+- 클라이언트 동기화: `public/sync.mjs`(revision, 409 병합 재전송, 실패 이벤트) + `public/merge.mjs`(순수 3-way 병합) + `public/sync-banner.mjs`(저장 실패/충돌 배너).
 
 ## 데이터 레이아웃 (볼륨 `finance_data` → 컨테이너 `/app/data`)
 ```
 data/<userId>.json                         # 사용자 상태(sanitize된 JSON) + 서버 revision
 data/<userId>.json.bak                     # 직전 상태(롤링 1개, 0600)
+data/audit.log, audit.log.1..5             # 감사 로그(0600, 5MB 순환)
 data/imports/<userId>/<importId>/
-  original.csv   # 업로드 원본, 한 번만 기록(0600), 수정·덮어쓰기 없음
+  original.csv   # 업로드 원본, 한 번만 기록(0600), 수정·덮어쓰기 없음. 업로드는 imports/<userId>/.tmp-*에서 완성 후 rename
   meta.json      # importId, 표시용 파일명, uploadedAt, sha256, bytes, counts, encoding
   baseline.json  # 이 업로드로 생긴 항목의 최초 모습(한 번만 기록)
   last.json      # 마지막 재생성 시점의 항목(삭제 로그에 '마지막 값'을 남기기 위한 보조)

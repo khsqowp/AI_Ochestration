@@ -85,3 +85,11 @@ ochestration_finance/
 - **컨테이너**: 비root(`USER node`, uid 1000), 읽기 전용 루트 + tmpfs `/tmp`, `cap_drop: ALL`, `no-new-privileges`, cpu/mem/pids 제한, 포트는 `127.0.0.1:5555`만 게시(cloudflared는 `finance:5555`로 접근). 데이터 파일 0600/디렉터리 0700, 기동 시 `hardenDataPermissions` 스윕. **볼륨 소유자 이관**은 `deploy.sh`가 uid 1000이 아닌 파일을 발견했을 때만(서비스 정지 -> `chown -R 1000:1000` -> 기동) 한 번 한다. 2026-12-18 운영 볼륨에 적용 완료(복사본으로 사전 검증).
 - **deploy.sh**: `flock` 락(락 파일은 지우지 않음), 헬스 curl `--max-time 5` + 15회 재시도, 이미지를 커밋 sha 12자리 태그로 빌드·이전 태그 보존. 빌드 실패는 코드만 `git reset --keep`으로 되돌림, 기동/헬스 실패는 이전 이미지로 재기동 + 되돌림 + `failed-sha`. 브랜치는 항상 `finance`(분리 HEAD 없음). 실행 중 자기 자신이 교체돼도 안전하도록 전체가 함수로 감싸져 있다. 테스트: `test/deploy-script.test.mjs`(가짜 docker/curl + 로컬 bare origin). 롤백된 sha는 새 커밋이 올 때까지 재시도하지 않는다. **PAUSE** 파일(`~/.local/state/ochestration_finance/PAUSE`)로 자동배포 전체 정지.
 - **수동 TODO(저장소 소유자)**: GitHub에서 `finance` 브랜치 보호(필수 리뷰/서명 커밋/force-push 금지)를 켠다 — 배포가 이 브랜치를 5분마다 자동 반영하므로 push 권한 = 운영 코드 실행 권한이다. 에이전트는 설정할 수 없다.
+
+## Phase 3 운영 기능 (2026-12-18)
+
+- **Rate limit**(`src/rate-limit.mjs`, 인메모리 토큰 버킷): IP별 600/분(`/healthz` 제외), `PUT /api/state` 30/분·`POST /api/imports` 20/시간(IP+사용자). 초과 시 429 + `Retry-After`. IP는 소켓 상대가 사설/도커 대역일 때만 `CF-Connecting-IP`를 신뢰. 환경변수 `RATE_LIMIT_*`로 조정.
+- **감사 로그**(`src/audit.mjs`): stdout + `DATA_DIR/audit.log`(0600, 5MB x 5 순환). 이벤트: auth_failure/forbidden/request_rejected/rate_limited(사유 코드만), state_write(revision, 항목 수·증감), import_created(importId, sha256, bytes, 서버가 센 rows), download, orphan_imports, startup, process_fatal. **금액·상호·메모·토큰은 허용 필드 목록 밖이라 기록되지 않는다** — 새 이벤트에 필드를 추가하려면 `ALLOWED`에 넣고 민감하지 않은지 확인.
+- **업로드 원자성**: `imports/<user>/.tmp-*`에서 `original.csv`+`meta.json`을 fsync로 완성 후 디렉터리째 rename, 실패 시 이 호출이 만든 임시 디렉터리만 삭제. 쿼터는 실제 디스크 사용량(원본+파생+임시+고아)과 항목 수 기준. `X-Import-Counts`는 참고용(`meta.clientCounts`), 판단에는 서버가 센 `meta.counts.rows`만 쓴다. 기동 시 24시간 넘은 미참조 import와 1시간 넘은 `.tmp-*`를 감사 로그로 **보고만** 한다(삭제 안 함).
+- **오류 처리**: 전역 핸들러는 `{error, code}`(5xx는 `requestId`)만 응답, 상세는 서버 로그. `/api/*` 미등록 경로는 JSON 404. 잡히지 않은 예외/거부는 기록 후 exit 1(재시작), SIGTERM은 우아한 종료.
+- **테스트 도구**: jsdom은 devDependency(UI 테스트용, 이미지에는 안 들어감). `test/deploy-script.test.mjs`는 리눅스에서 진짜 `flock`, macOS에서는 perl 기반 shim으로 돈다.

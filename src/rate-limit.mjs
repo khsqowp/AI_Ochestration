@@ -41,10 +41,13 @@ export function clientIp(peer, headers) {
 }
 
 export const DEFAULT_LIMITS = { general: 600, statePut: 30, importPost: 20 };
+const positive = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : undefined);
+// 환경변수로 조정 가능: RATE_LIMIT_GENERAL_PER_MIN, RATE_LIMIT_STATE_PUT_PER_MIN, RATE_LIMIT_IMPORT_POST_PER_HOUR
+const envLimits = () => Object.fromEntries(Object.entries({ general: positive(process.env.RATE_LIMIT_GENERAL_PER_MIN), statePut: positive(process.env.RATE_LIMIT_STATE_PUT_PER_MIN), importPost: positive(process.env.RATE_LIMIT_IMPORT_POST_PER_HOUR) }).filter(([, v]) => v !== undefined));
 
 // limits.general: 분당(IP별, /healthz 제외), statePut: 분당(IP+사용자), importPost: 시간당(IP+사용자).
 export function createRateLimiters({ limits = {}, clock = { now: Date.now }, onLimited = () => {} } = {}) {
-  const l = { ...DEFAULT_LIMITS, ...limits };
+  const l = { ...DEFAULT_LIMITS, ...envLimits(), ...limits };
   const general = createTokenBucketLimiter({ capacity: l.general, windowMs: 60_000, now: clock.now });
   const statePut = createTokenBucketLimiter({ capacity: l.statePut, windowMs: 60_000, now: clock.now });
   const importPost = createTokenBucketLimiter({ capacity: l.importPost, windowMs: 3_600_000, now: clock.now });
