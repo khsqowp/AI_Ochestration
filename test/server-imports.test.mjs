@@ -130,3 +130,14 @@ test('csv formula injection and quoting', () => {
   const out = toCsv([['=1+1', '+1', '-1', '@x', '\tx', '\rx', 'a,b', 'q"q', 'l\nl', 5800, null]]);
   assert.equal(out, "﻿'=1+1,'+1,'-1,'@x,'\tx,\"'\rx\",\"a,b\",\"q\"\"q\",\"l\nl\",5800,\r\n");
 });
+
+test('valid CP949 with extended hangul (pairs Node\'s fatal euc-kr decoder rejects) is accepted; broken bytes are 415', async () => {
+  // 0x818e = '갂' 계열 확장 완성형(UHC) — KS X 1001 밖이라 TextDecoder('euc-kr', {fatal}) 이 던지는 실제 유효 바이트.
+  const real = Buffer.concat([Buffer.from('a,b\n'), Buffer.from([0x81, 0x8e, 0x81, 0xa1, 0x8c, 0x63]), Buffer.from(',100\n')]);
+  const res = await upload(real);
+  assert.equal(res.status, 201);
+  const { importId } = await res.json();
+  assert.equal(JSON.parse(await readFile(path.join(dirOf('user-a', importId), 'meta.json'), 'utf8')).encoding, 'euc-kr');
+  assert.deepEqual(await readFile(path.join(dirOf('user-a', importId), 'original.csv')), real, 'bytes stored exactly');
+  for (const bad of [[0x41, 0xff, 0x42], [0x41, 0x81], [0x41, 0x81, 0x20], [0x80, 0x41]]) assert.equal((await upload(Buffer.from(bad))).status, 415, bad.join(','));
+});

@@ -1,16 +1,21 @@
 import { h } from '../lib/dom.mjs';
 import { openDialog } from '../lib/dialog.mjs';
-import { decodeCsvBufferWithEncoding, parseCsvText, buildImportPreview, commitImport } from '../csv-import.mjs';
+import { decodeCsvBufferWithEncoding, parseCsvTextWithMeta, checkImportBuffer, buildImportPreview, commitImport } from '../csv-import.mjs';
 import { uploadImportFile, attachImportId } from './upload.mjs';
 
 export async function openImportDialog(store, file) {
   let preview, buffer, encoding;
   try {
     buffer = await file.arrayBuffer();
+    const unreadable = checkImportBuffer(buffer);
     const decoded = decodeCsvBufferWithEncoding(buffer);
     encoding = decoded.encoding;
     const state = store.get();
-    preview = buildImportPreview({ rows: parseCsvText(decoded.text), existing: state.transactions, categories: state.categories, rules: state.merchantRules || [], makeId: () => crypto.randomUUID() });
+    if (unreadable) preview = { rows: [], counts: { ok: 0, duplicate: 0, invalid: 0 }, error: unreadable };
+    else {
+      const { rows, truncated } = parseCsvTextWithMeta(decoded.text);
+      preview = buildImportPreview({ rows, truncated, existing: state.transactions, categories: state.categories, rules: state.merchantRules || [], makeId: () => crypto.randomUUID() });
+    }
   } catch {
     preview = { rows: [], counts: { ok: 0, duplicate: 0, invalid: 0 }, error: '파일을 읽지 못했습니다' };
   }

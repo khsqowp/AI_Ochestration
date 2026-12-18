@@ -1,15 +1,8 @@
 import express from "express";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { detectTextEncoding } from "../encoding.mjs";
 import { QuotaError, createImport, importDir, listImports, readImportMeta } from "../imports-store.mjs";
-
-function decodesAsText(buffer) {
-  if (buffer.includes(0)) return null;
-  for (const encoding of ["utf-8", "euc-kr"]) {
-    try { new TextDecoder(encoding, { fatal: true }).decode(buffer); return encoding; } catch { /* next */ }
-  }
-  return null;
-}
 
 function parseCounts(header) {
   try {
@@ -38,7 +31,7 @@ export function importsRouter() {
   router.post("/api/imports", express.raw({ type: () => true, limit: "5mb" }), async (req, res) => {
     const buffer = req.body;
     if (!Buffer.isBuffer(buffer) || buffer.length === 0) return res.status(400).json({ error: "파일이 비어 있습니다." });
-    const encoding = decodesAsText(buffer);
+    const encoding = detectTextEncoding(buffer);
     if (!encoding) return res.status(415).json({ error: "텍스트(CSV) 파일만 업로드할 수 있습니다." });
     const counts = parseCounts(req.get("x-import-counts"));
     if (!counts) return res.status(400).json({ error: "행 개수 정보가 올바르지 않습니다." });
