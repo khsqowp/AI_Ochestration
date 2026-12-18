@@ -1,6 +1,6 @@
 import express from "express";
 import path from "node:path";
-import { HttpError } from "./errors.mjs";
+import { errorHandler, notFoundApi } from "./error-handler.mjs";
 import { requireAdmin } from "./auth.mjs";
 import { importsRouter } from "./routes/imports.mjs";
 import { stateRouter } from "./routes/state.mjs";
@@ -14,11 +14,7 @@ export function createApp() {
   app.use(stateRouter());
   app.use(importsRouter());
   app.use(express.static(path.resolve(import.meta.dirname, "../public")));
-  app.use((error, _req, res, _next) => {
-    if (error instanceof HttpError) return res.status(error.status).json({ error: error.message, code: error.code, ...error.extra });
-    const status = Number.isInteger(error.status) ? error.status : 500;
-    if (status >= 500) console.error(error);
-    res.status(status).json({ error: status === 413 ? "요청이 너무 큽니다." : status < 500 ? "잘못된 요청입니다." : "서버 오류" });
-  });
+  app.use("/api", notFoundApi);
+  app.use(errorHandler);
   return app;
 }
