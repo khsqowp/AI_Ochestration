@@ -1,8 +1,9 @@
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import crypto from "node:crypto";
 import path from "node:path";
 import { dataDir, readState, runExclusive, safeUserId, userQueueKey } from "./db.mjs";
 import { toCsv } from "./csv.mjs";
+import { audit } from "./audit.mjs";
 
 // 레이아웃: DATA_DIR/imports/<userId>/<importId>/
 //   original.csv (한 번만 'wx'로 기록, 이후 절대 수정 안 함, 0600), meta.json (wx),
@@ -11,6 +12,7 @@ import { toCsv } from "./csv.mjs";
 // 앱 코드는 어떤 파일도 삭제하지 않는다.
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class QuotaError extends Error {}
+export class ConflictError extends Error {}
 
 const limits = () => ({
   count: Number(process.env.IMPORT_MAX_COUNT) || 500,
@@ -35,8 +37,56 @@ export function safeFilename(name) {
 
 async function writeAtomic(file, data) {
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
-  await writeFile(tmp, data, { mode: 0o600 });
-  await rename(tmp, file);
+  try {
+    await writeFile(tmp, data, { mode: 0o600 });
+    await rename(tmp, file);
+  } catch (error) {
+    await rm(tmp, { force: true }).catch(() => {}); // 이 호출이 만든 임시 파일만 정리한다
+    throw error;
+  }
+}
+
+// 내용을 디스크에 확정(fsync)한 뒤 닫는다. 'wx'라 기존 파일은 절대 덮어쓰지 않는다.
+async function writeSynced(file, data) {
+  const handle = await open(file, "wx", 0o600);
+  try { await handle.writeFile(data); await handle.sync(); } finally { await handle.close(); }
+}
+async function syncDir(dir) {
+  const handle = await open(dir, "r");
+  try { await handle.sync(); } catch { /* 일부 파일시스템은 디렉터리 fsync를 지원하지 않는다 */ } finally { await handle.close(); }
+}
+
+// 업로드 디렉터리 전체 사용량: 원본 + 파생 파일 + 임시 디렉터리 + 메타 없는 고아까지 실제 디스크 기준.
+export async function measureUsage(base) {
+  let names;
+  try { names = await readdir(base); } catch (error) { if (error.code === "ENOENT") return { entries: 0, bytes: 0 }; throw error; }
+  async function size(target) {
+    const info = await lstat(target);
+    if (info.isSymbolicLink()) return 0;
+    if (!info.isDirectory()) return info.size;
+    let total = 0;
+    for (const name of await readdir(target)) total += await size(path.join(target, name));
+    return total;
+  }
+  let bytes = 0;
+  for (const name of names) bytes += await size(path.join(base, name));
+  return { entries: names.length, bytes };
+}
+
+// CSV 레코드 수(첫 비어있지 않은 레코드=헤더 제외). 바이트 단위로 센다: CP949의 뒷바이트는 0x41 이상이라 0x0A/0x0D/0x22와 겹치지 않는다.
+export function countCsvRows(buffer) {
+  let quoted = false, nonEmpty = false, records = 0;
+  for (let i = 0; i < buffer.length; i++) {
+    const c = buffer[i];
+    if (c === 0x22) { quoted = !quoted; nonEmpty = true; }
+    else if (!quoted && (c === 0x0a || c === 0x0d)) {
+      if (c === 0x0d && buffer[i + 1] === 0x0a) i++;
+      if (nonEmpty) records++;
+      nonEmpty = false;
+    } else if (c !== 0x20 && c !== 0x09 && c !== 0xef && c !== 0xbb && c !== 0xbf) nonEmpty = true;
+  }
+  if (nonEmpty) records++;
+  return Math.max(0, records - 1);
 }
 
 async function readJson(file, fallback) {
@@ -69,20 +119,38 @@ export async function readImportMeta(userId, importId) {
   return dir ? readJson(path.join(dir, "meta.json"), null) : null;
 }
 
-export async function createImport(userId, { buffer, filename, counts, encoding }) {
+export async function createImport(userId, { buffer, filename, clientCounts = null, encoding, beforeRename }) {
   return runExclusive(`imports:${safeUserId(userId)}`, async () => {
-    const existing = await listImports(userId);
+    const base = userImportsDir(userId);
+    await mkdir(base, { recursive: true, mode: 0o700 });
     const max = limits();
-    if (existing.length >= max.count) throw new QuotaError(`업로드 가능한 파일 수(${max.count}개)를 초과했습니다.`);
-    const used = existing.reduce((sum, meta) => sum + (Number(meta.bytes) || 0), 0);
-    if (used + buffer.length > max.bytes) throw new QuotaError(`업로드 저장 용량(${Math.round(max.bytes / 1048576)}MB)을 초과했습니다.`);
+    const usage = await measureUsage(base);
+    if (usage.entries >= max.count) throw new QuotaError(`업로드 가능한 파일 수(${max.count}개)를 초과했습니다.`);
+    if (usage.bytes + buffer.length > max.bytes) throw new QuotaError(`업로드 저장 용량(${Math.round(max.bytes / 1048576)}MB)을 초과했습니다.`);
+    const existing = await listImports(userId);
     const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
     const importId = crypto.randomUUID();
-    const dir = importDir(userId, importId);
-    await mkdir(dir, { recursive: true, mode: 0o700 });
-    await writeFile(path.join(dir, "original.csv"), buffer, { flag: "wx", mode: 0o600 });
-    const meta = { importId, filename: safeFilename(filename), uploadedAt: new Date().toISOString(), sha256, bytes: buffer.length, counts, encoding };
-    await writeFile(path.join(dir, "meta.json"), JSON.stringify(meta), { flag: "wx", mode: 0o600 });
+    const finalDir = importDir(userId, importId);
+    const tmpDir = path.join(base, `.tmp-${crypto.randomBytes(8).toString("hex")}`);
+    // counts는 파일에서 직접 센 값. 클라이언트가 보낸 값은 참고용(clientCounts)일 뿐 어떤 판단에도 쓰지 않는다.
+    const meta = { importId, filename: safeFilename(filename), uploadedAt: new Date().toISOString(), sha256, bytes: buffer.length, counts: { rows: countCsvRows(buffer) }, clientCounts, encoding };
+    let created = false;
+    try {
+      await mkdir(tmpDir, { mode: 0o700 });
+      created = true;
+      await writeSynced(path.join(tmpDir, "original.csv"), buffer);
+      await writeSynced(path.join(tmpDir, "meta.json"), JSON.stringify(meta));
+      await syncDir(tmpDir);
+      await beforeRename?.(tmpDir); // 테스트용 장애 주입 지점(라우트는 넘기지 않는다)
+      try { await stat(finalDir); throw new ConflictError("같은 ID의 업로드가 이미 있습니다."); } catch (error) { if (error.code !== "ENOENT") throw error; }
+      await rename(tmpDir, finalDir); // 완성된 디렉터리가 한 번에 나타난다(반쯤 쓰인 import가 보일 일 없음)
+      created = false;
+      await syncDir(base);
+    } catch (error) {
+      // 이 호출이 만든 임시 디렉터리만 지운다.
+      if (created) await rm(tmpDir, { recursive: true, force: true }).catch((cleanupError) => console.error(JSON.stringify({ level: "error", code: "tmp_cleanup_failed", errno: cleanupError?.code })));
+      throw error;
+    }
     return { meta, duplicateOf: existing.filter((m) => m.sha256 === sha256).map((m) => m.importId) };
   });
 }
@@ -221,4 +289,31 @@ export async function sweepDirtyImports() {
     } catch (error) { logFailure("sweep_failed", user, null, error); failed += 1; }
   }
   return { regenerated, failed };
+}
+
+const DAY_MS = 24 * 3600 * 1000;
+// 상태에 어떤 거래도 가리키지 않는 import 디렉터리(24시간 넘음)와 오래된 임시 디렉터리를 "보고만" 한다(삭제하지 않음).
+export async function reportOrphanImports({ now = Date.now } = {}) {
+  let users;
+  try { users = await readdir(path.resolve(dataDir(), "imports")); } catch (error) { if (error.code === "ENOENT") return []; throw error; }
+  const reports = [];
+  for (const user of users) {
+    let state, names;
+    try { state = await readState(user); names = await readdir(userImportsDir(user)); } catch (error) {
+      console.error(JSON.stringify({ level: "error", code: "orphan_scan_failed", errno: error?.code, userId: user }));
+      continue;
+    }
+    const referenced = new Set((state?.transactions ?? []).map((t) => t.importId).filter(Boolean));
+    const orphans = [];
+    for (const name of names) {
+      const info = await stat(path.join(userImportsDir(user), name)).catch(() => null);
+      if (!info?.isDirectory()) continue;
+      const age = now() - info.mtimeMs;
+      if (UUID_RE.test(name) ? !referenced.has(name) && age > DAY_MS : name.startsWith(".tmp-") && age > 3_600_000) orphans.push(name);
+    }
+    if (!orphans.length) continue;
+    reports.push({ userId: user, orphans });
+    audit("orphan_imports", { userId: user, count: orphans.length, detail: orphans.slice(0, 10).join(",") });
+  }
+  return reports;
 }

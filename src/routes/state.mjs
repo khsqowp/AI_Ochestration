@@ -1,5 +1,6 @@
 import express from "express";
 import { readState, runExclusive, userQueueKey, writeStateRaw } from "../db.mjs";
+import { audit } from "../audit.mjs";
 import { HttpError } from "../errors.mjs";
 import { regenerateImports, stripUnknownImportIds } from "../imports-store.mjs";
 import { createDefaultState, sanitizeState } from "../../public/persistence.mjs";
@@ -70,8 +71,9 @@ export function stateRouter() {
         console.error(JSON.stringify({ level: "error", code: "derived_files_failed", userId: req.userId, message: String(error?.message ?? error) }));
         warnings.push({ code: "derived_files_failed", importIds: [], message: "수정본 CSV 갱신에 실패했습니다. 저장은 완료됐고 자동으로 다시 시도합니다." });
       }
-      return { sanitized, revision: next, warnings };
+      return { sanitized, revision: next, warnings, before };
     });
+    audit("state_write", { userId: req.userId, revision: result.revision, entries: result.sanitized.transactions.length, delta: result.sanitized.transactions.length - result.before });
     send(res, result.sanitized, result.revision, result.warnings);
   });
   return router;

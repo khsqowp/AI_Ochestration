@@ -7,7 +7,7 @@ export function notFoundApi(_req, _res, next) { next(new HttpError(404, "찾을 
 
 export function errorHandler(error, req, res, _next) {
   if (res.headersSent) return;
-  if (error instanceof HttpError) return res.status(error.status).json({ error: error.message, code: error.code, ...error.extra });
+  if (error instanceof HttpError) { req.auditReason = error.code; return res.status(error.status).json({ error: error.message, code: error.code, ...error.extra }); }
   const status = Number.isInteger(error?.status) && error.status >= 400 && error.status < 600 ? error.status : 500;
   if (status === 413) {
     const message = req.path.startsWith("/api/imports") ? "파일이 너무 큽니다(최대 5MB)." : "요청 본문이 너무 큽니다.";

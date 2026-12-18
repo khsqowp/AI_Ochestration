@@ -37,7 +37,7 @@ test('original is stored byte-identical, 0600, immutable; duplicates reported an
   assert.equal(res.headers.get('cache-control'), 'private, no-store');
   const meta = JSON.parse(await readFile(path.join(dirOf('user-a', body.importId), 'meta.json'), 'utf8'));
   assert.equal(meta.sha256, crypto.createHash('sha256').update(eucKr).digest('hex'));
-  assert.equal(meta.encoding, 'euc-kr'); assert.equal(meta.filename, '카드.csv'); assert.equal(meta.counts.accepted, 2);
+  assert.equal(meta.encoding, 'euc-kr'); assert.equal(meta.filename, '카드.csv'); assert.equal(meta.counts.rows, 1, 'counted from the file'); assert.equal(meta.clientCounts.accepted, 2, 'header kept as advisory only');
   const again = await (await upload(eucKr)).json();
   assert.deepEqual(again.duplicateOf, [body.importId]);
   assert.notEqual(again.importId, body.importId);
@@ -49,7 +49,9 @@ test('original is stored byte-identical, 0600, immutable; duplicates reported an
 test('rejects binary, empty, bad counts and oversize bodies; filename never used as a path', async () => {
   assert.equal((await upload(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x01]))).status, 415);
   assert.equal((await upload(Buffer.alloc(0))).status, 400);
-  assert.equal((await upload('a,b\n1,2\n', { counts: { accepted: -1, duplicate: 0, invalid: 0 } })).status, 400);
+  const advisory = await upload('a,b\n1,2\n3,4\n', { counts: { accepted: -1, duplicate: 0, invalid: 0 } });
+  assert.equal(advisory.status, 201, 'bad advisory header is ignored, not trusted and not fatal');
+  assert.equal(JSON.parse(await readFile(path.join(dirOf('user-a', (await advisory.json()).importId), 'meta.json'), 'utf8')).clientCounts, null);
   assert.equal((await upload(Buffer.alloc(5 * 1024 * 1024 + 10, 0x61))).status, 413);
   const res = await upload('a,b\n1,2\n', { name: '../../etc/passwd' });
   assert.equal(res.status, 201);

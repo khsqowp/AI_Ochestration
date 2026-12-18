@@ -2,6 +2,7 @@ import express from "express";
 import path from "node:path";
 import { errorHandler, notFoundApi } from "./error-handler.mjs";
 import { requireAdmin } from "./auth.mjs";
+import { audit, auditDenials } from "./audit.mjs";
 import { createRateLimiters } from "./rate-limit.mjs";
 import { requireSameOrigin } from "./origin-guard.mjs";
 import { securityHeaders, staticHeaders } from "./security-headers.mjs";
@@ -13,8 +14,9 @@ export function createApp({ clock, limits, onRateLimited } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.use(securityHeaders);
+  app.use(auditDenials);
   app.get("/healthz", (_req, res) => { res.json({ status: "ok" }); });
-  const limiters = createRateLimiters({ clock, limits, onLimited: onRateLimited });
+  const limiters = createRateLimiters({ clock, limits, onLimited: (req, name) => { req.auditReason = name; onRateLimited?.(req, name); } });
   app.use(limiters.general);
   app.use(requireAdmin);
   app.use(requireSameOrigin);
