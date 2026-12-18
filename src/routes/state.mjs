@@ -36,8 +36,8 @@ function validateBody(body) {
   if (missing.length || !Array.isArray(body.transactions) || !Array.isArray(body.categories)) throw new HttpError(400, "상태 형식이 올바르지 않습니다.", "bad_state");
 }
 
-function send(res, state, revision) {
-  res.set("ETag", `"${revision}"`).json({ ...state, revision });
+function send(res, state, revision, warnings = []) {
+  res.set("ETag", `"${revision}"`).json({ ...state, revision, ...(warnings.length ? { warnings } : {}) });
 }
 
 export function stateRouter() {
@@ -62,10 +62,17 @@ export function stateRouter() {
       const next = revision + 1;
       await writeStateRaw(req.userId, { ...sanitized, revision: next });
       // 파생 CSV 갱신 실패가 상태 저장을 막으면 안 된다(상태가 진실의 원천).
-      try { await regenerateImports(req.userId, previous, sanitized); } catch (error) { console.error("regenerateImports failed", error); }
-      return { sanitized, revision: next };
+      const warnings = [];
+      try {
+        const { failed } = await regenerateImports(req.userId, previous, sanitized);
+        if (failed.length) warnings.push({ code: "derived_files_failed", importIds: failed, message: "수정본 CSV 갱신에 실패했습니다. 저장은 완료됐고 자동으로 다시 시도합니다." });
+      } catch (error) {
+        console.error(JSON.stringify({ level: "error", code: "derived_files_failed", userId: req.userId, message: String(error?.message ?? error) }));
+        warnings.push({ code: "derived_files_failed", importIds: [], message: "수정본 CSV 갱신에 실패했습니다. 저장은 완료됐고 자동으로 다시 시도합니다." });
+      }
+      return { sanitized, revision: next, warnings };
     });
-    send(res, result.sanitized, result.revision);
+    send(res, result.sanitized, result.revision, result.warnings);
   });
   return router;
 }

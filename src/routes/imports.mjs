@@ -2,7 +2,7 @@ import express from "express";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { detectTextEncoding } from "../encoding.mjs";
-import { QuotaError, createImport, importDir, listImports, readImportMeta } from "../imports-store.mjs";
+import { QuotaError, createImport, importDir, listImports, readImportMeta, retryDirtyImports } from "../imports-store.mjs";
 
 function parseCounts(header) {
   try {
@@ -47,6 +47,7 @@ export function importsRouter() {
   });
 
   router.get("/api/imports", async (req, res) => {
+    await retryDirtyImports(req.userId).catch((error) => console.error(JSON.stringify({ level: "error", code: "retry_failed", message: String(error?.message ?? error) })));
     res.json({ imports: await listImports(req.userId) });
   });
 
@@ -55,6 +56,7 @@ export function importsRouter() {
     const dir = importDir(req.userId, req.params.id);
     const meta = dir && kind ? await readImportMeta(req.userId, req.params.id) : null;
     if (!meta) return res.status(404).json({ error: "찾을 수 없습니다." });
+    if (kind !== "original") await retryDirtyImports(req.userId).catch(() => {}); // 실패는 retryDirtyImports가 이미 로그로 남김
     try {
       const buffer = await readFile(path.join(dir, `${kind}.csv`));
       sendCsv(res, buffer, meta.importId, kind, kind === "original" ? meta.encoding : "utf-8");
