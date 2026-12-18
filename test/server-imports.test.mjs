@@ -5,7 +5,7 @@ import os from 'node:os'; import path from 'node:path';
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 
-const secret = 'imports-test-secret';
+const secret = 'imports-test-secret-imports-test-secret-0123';
 process.env.JWT_SECRET = secret;
 process.env.DATA_DIR = await mkdtemp(path.join(os.tmpdir(), 'finance-imports-'));
 const { createApp } = await import('../src/app.mjs');
@@ -14,7 +14,7 @@ const server = createApp().listen(0);
 await new Promise((resolve) => server.once('listening', resolve));
 test.after(() => new Promise((resolve) => server.close(resolve)));
 const base = `http://127.0.0.1:${server.address().port}`;
-const cookie = (sub, role = 'ADMIN') => `orchestration_session=${jwt.sign({ sub, role }, secret)}`;
+const cookie = (sub, role = 'ADMIN') => `orchestration_session=${jwt.sign({ sub, role }, secret, { expiresIn: '1h' })}`;
 const ADMIN = cookie('user-a'); const OTHER = cookie('user-b');
 const upload = (bytes, { cookie: c = ADMIN, counts = { accepted: 2, duplicate: 0, invalid: 0 }, name = '카드.csv' } = {}) => fetch(`${base}/api/imports`, { method: 'POST', headers: { 'sec-fetch-site': 'same-origin', cookie: c, 'content-type': 'application/octet-stream', 'x-filename': encodeURIComponent(name), 'x-import-counts': JSON.stringify(counts) }, body: bytes });
 const revisionOf = async (c) => (await (await fetch(`${base}/api/state`, { headers: { cookie: c } })).json()).revision;

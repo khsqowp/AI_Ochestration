@@ -4,7 +4,7 @@ import { mkdtemp } from 'node:fs/promises';
 import os from 'node:os'; import path from 'node:path';
 import jwt from 'jsonwebtoken';
 
-const secret = 'gate-test-secret';
+const secret = 'gate-test-secret-gate-test-secret-0123456789';
 process.env.JWT_SECRET = secret;
 process.env.DATA_DIR = await mkdtemp(path.join(os.tmpdir(), 'finance-gate-'));
 const { createApp } = await import('../src/app.mjs');
@@ -32,7 +32,7 @@ test('the only route registered before requireAdmin is GET /healthz', () => {
   assert.ok(routes.length >= 5, 'route enumeration found the API routes');
 });
 
-const cookie = (role) => `orchestration_session=${jwt.sign({ sub: 'gate-user', role }, secret)}`;
+const cookie = (role) => `orchestration_session=${jwt.sign({ sub: 'gate-user', role }, secret, { expiresIn: '1h' })}`;
 const call = (method, p, c) => fetch(`${base}${p}`, { method, headers: { 'sec-fetch-site': 'same-origin', ...(c ? { cookie: c } : {}), 'content-type': 'application/json' }, body: ['GET', 'HEAD'].includes(method) ? undefined : (p.includes('/api/state') ? '{}' : 'a,b\n') });
 
 test('every non-public route and the static site: 401 without cookie, 403 for USER, allowed for ADMIN', async () => {

@@ -5,7 +5,9 @@ import path from "node:path";
 // 파일 하나로 충분하다 — 과하게 설계하지 않는다.
 export function dataDir() { return process.env.DATA_DIR || path.resolve("data"); }
 const writeQueues = new Map();
-export function safeUserId(userId) { const safe = String(userId).replace(/[^a-zA-Z0-9-]/g, ""); if (!safe) throw new Error("invalid userId"); return safe; }
+// 잘못된 ID를 걸러서 "합치지" 않는다(서로 다른 sub가 같은 파일로 충돌하는 것을 막기 위해 던진다).
+const USER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+export function safeUserId(userId) { if (typeof userId !== "string" || !USER_ID_RE.test(userId)) throw new Error("invalid userId"); return userId; }
 export async function runExclusive(key, fn) { const previous = writeQueues.get(key) ?? Promise.resolve(); const current = previous.catch(() => {}).then(fn); writeQueues.set(key, current); try { return await current; } finally { if (writeQueues.get(key) === current) writeQueues.delete(key); } }
 
 function fileFor(userId) {
