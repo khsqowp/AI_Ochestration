@@ -173,7 +173,7 @@ export function stripUnknownImportIds(userId, state) {
   });
 }
 
-const FIELDS = ["date", "time", "note", "amount", "categoryId", "splitCount"];
+const FIELDS = ["date", "time", "note", "amount", "categoryId", "splitCount", "sourceId"];
 const pick = (entry) => Object.fromEntries(FIELDS.map((key) => [key, entry[key] ?? null]));
 const categoryName = (state, id) => state?.categories?.find((c) => c.id === id)?.name ?? id ?? "";
 const entriesOf = (state, importId) => new Map((state?.transactions ?? []).filter((t) => t.importId === importId).map((t) => [t.id, t]));
@@ -193,7 +193,7 @@ function changedImportIds(oldState, newState) {
   });
 }
 
-const HEADER = ["날짜", "시간", "상호", "금액", "카테고리", "더치페이(분담인원)", "메모"];
+const HEADER = ["날짜", "시간", "상호", "금액", "카테고리", "더치페이(분담인원)", "메모", "고유ID"];
 const withId = (e) => ({ id: e.id, ...pick(e) });
 
 // 한 import의 파생 파일(baseline/last/deleted.json, current.csv, deleted.csv)을 갱신한다. meta가 없으면 false.
@@ -221,12 +221,12 @@ async function regenerateOne(userId, importId, oldState, newState, now) {
   const rows = [...after.values()].sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`)).map((e) => {
     const base = baseById.get(e.id);
     const modified = !base || JSON.stringify(pick(base)) !== JSON.stringify(pick(e));
-    return [e.date, e.time ?? "", e.note ?? "", e.amount, categoryName(newState, e.categoryId), e.splitCount ?? "", "", modified ? "Y" : "N"];
+    return [e.date, e.time ?? "", e.note ?? "", e.amount, categoryName(newState, e.categoryId), e.splitCount ?? "", "", e.sourceId ?? "", modified ? "Y" : "N"];
   });
   await writeAtomic(path.join(dir, "deleted.json"), JSON.stringify(log));
   await writeAtomic(path.join(dir, "last.json"), JSON.stringify([...after.values()].map(withId)));
   await writeAtomic(path.join(dir, "current.csv"), toCsv([[...HEADER, "수정여부"], ...rows]));
-  await writeAtomic(path.join(dir, "deleted.csv"), toCsv([[...HEADER, "삭제일시"], ...log.map(({ entry: e, deletedAt }) => [e.date, e.time ?? "", e.note ?? "", e.amount, categoryName(newState, e.categoryId), e.splitCount ?? "", "", deletedAt])]));
+  await writeAtomic(path.join(dir, "deleted.csv"), toCsv([[...HEADER, "삭제일시"], ...log.map(({ entry: e, deletedAt }) => [e.date, e.time ?? "", e.note ?? "", e.amount, categoryName(newState, e.categoryId), e.splitCount ?? "", "", e.sourceId ?? "", deletedAt])]));
   return true;
 }
 

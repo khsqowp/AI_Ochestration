@@ -6,7 +6,7 @@ import { regenerateImports, stripUnknownImportIds } from "../imports-store.mjs";
 import { createDefaultState, sanitizeState } from "../../public/persistence.mjs";
 
 const REQUIRED_KEYS = ["salary", "monthlyExpenses", "annualExpenses", "categories", "transactions"];
-export const STATE_BODY_LIMIT = "8mb"; // 1b에서 최악 크기로 검증
+export const STATE_BODY_LIMIT = "10mb"; // 1b에서 최악 크기로 검증 (고유ID 64자 추가로 8mb에서 상향)
 const SHRINK_MIN_BASE = 10; // 이보다 작은 장부는 정상적인 삭제까지 막지 않도록 면제
 const SHRINK_RATIO = 0.5;
 

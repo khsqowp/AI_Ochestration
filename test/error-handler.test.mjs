@@ -20,7 +20,7 @@ test('malformed JSON is 400 bad_json; unsupported charset 415; oversize 413 — 
   const bad = await put('{"salary": 1,'); assert.equal(bad.status, 400);
   const body = await bad.json(); assert.equal(body.code, 'bad_json'); assert.doesNotMatch(JSON.stringify(body), /SyntaxError|at |node_modules/);
   const charset = await put('{}', 'application/json; charset=klingon'); assert.equal(charset.status, 415);
-  const huge = await put(`{"pad":"${'x'.repeat(9 * 1024 * 1024)}"}`); assert.equal(huge.status, 413);
+  const huge = await put(`{"pad":"${'x'.repeat(11 * 1024 * 1024)}"}`); assert.equal(huge.status, 413);
   assert.equal((await huge.json()).code, 'payload_too_large');
 });
 

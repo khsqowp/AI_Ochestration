@@ -1,5 +1,5 @@
 import { DEFAULT_SALARY, MAX_EXPENSE_AMOUNT, MAX_SALARY, MIN_SALARY, normalizeSalaryToStep } from './calculator.mjs';
-import { normalizeMerchant } from './merchant.mjs';
+import { normalizeMerchant, cleanSourceId } from './merchant.mjs';
 
 export const STORAGE_KEY = 'salary-routine-calculator:v4';
 export const PREVIOUS_STORAGE_KEY = 'salary-routine-calculator:v3';
@@ -22,11 +22,18 @@ const DEFAULT_CATEGORIES = Object.freeze([
   Object.freeze({ id: 'expense-transport', name: '교통', kind: 'expense' }),
   Object.freeze({ id: 'expense-shopping', name: '쇼핑', kind: 'expense' }),
   Object.freeze({ id: 'expense-subscription', name: '통신·구독', kind: 'expense' }),
+  Object.freeze({ id: 'expense-cafe', name: '카페', kind: 'expense' }),
+  Object.freeze({ id: 'expense-living', name: '생활', kind: 'expense' }),
   Object.freeze({ id: 'income-salary', name: '급여', kind: 'income' }),
   Object.freeze({ id: 'income-extra', name: '부수입', kind: 'income' }),
   Object.freeze({ id: 'other-expense', name: '기타 지출', kind: 'expense', system: true }),
   Object.freeze({ id: 'other-income', name: '기타 수입', kind: 'income', system: true }),
 ]);
+
+// 기본 카테고리 시드 버전. 저장된 상태에 categorySeed < 2 이면 카페/생활을 "한 번만" 추가하고 2로 올린다.
+// 플래그가 상태에 남으므로 사용자가 나중에 지운 카테고리는 되살아나지 않는다(목록 비교만 하면 삭제와 미시드를 구분 못 함).
+const CATEGORY_SEED = 2;
+const SEEDED_IN_V2 = Object.freeze(['expense-cafe', 'expense-living']);
 
 export function currentMonthKey(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -41,6 +48,7 @@ export function createDefaultState() {
     categories: DEFAULT_CATEGORIES.map((category) => ({ ...category })),
     transactions: [],
     ledgerMonth: currentMonthKey(),
+    categorySeed: CATEGORY_SEED,
   };
 }
 
@@ -51,7 +59,7 @@ export function sanitizeState(value) {
   const salary = Number.isFinite(rawSalary)
     ? normalizeSalaryToStep(Math.min(MAX_SALARY, Math.max(MIN_SALARY, rawSalary)))
     : DEFAULT_SALARY;
-  const categories = sanitizeCategories(value.categories, Array.isArray(value.categories));
+  const categories = sanitizeCategories(value.categories, Array.isArray(value.categories), Number(value.categorySeed) >= CATEGORY_SEED);
   const categoryMap = new Map(categories.map((category) => [category.id, category]));
   const ledgerMonth = isMonthKey(value.ledgerMonth) ? value.ledgerMonth : defaults.ledgerMonth;
   const state = {
@@ -64,6 +72,7 @@ export function sanitizeState(value) {
     categories,
     transactions: sanitizeTransactions(value.transactions, categoryMap),
     ledgerMonth,
+    categorySeed: CATEGORY_SEED,
   };
   const merchantRules = sanitizeMerchantRules(value.merchantRules, categoryMap);
   if (merchantRules.length) state.merchantRules = merchantRules;
@@ -111,7 +120,7 @@ function sanitizeSavingsPlans(rows) {
   });
 }
 
-function sanitizeCategories(rows, hasStoredCategories) {
+function sanitizeCategories(rows, hasStoredCategories, seeded) {
   const categories = [];
   const ids = new Set();
   const names = new Set();
@@ -136,6 +145,11 @@ function sanitizeCategories(rows, hasStoredCategories) {
   if (!hasStoredCategories) return DEFAULT_CATEGORIES.map((category) => ({ ...category }));
   for (const fallback of DEFAULT_CATEGORIES.filter(({ system }) => system)) {
     if (!ids.has(fallback.id)) categories.push({ ...fallback });
+  }
+  if (!seeded) {
+    for (const seed of DEFAULT_CATEGORIES.filter(({ id }) => SEEDED_IN_V2.includes(id))) {
+      if (!ids.has(seed.id) && !names.has(`${seed.kind}:${seed.name}`) && categories.length < MAX_CATEGORY_ROWS) categories.push({ ...seed });
+    }
   }
   return categories;
 }
@@ -177,6 +191,8 @@ function sanitizeTransactions(rows, categories) {
     };
     if (typeof row.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row.time)) transaction.time = row.time;
     if (Number.isInteger(row.splitCount) && row.splitCount >= 2 && row.splitCount <= 20) transaction.splitCount = row.splitCount;
+    const sourceId = cleanSourceId(row.sourceId);
+    if (sourceId) transaction.sourceId = sourceId;
     if (typeof row.importId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.importId)) transaction.importId = row.importId.toLowerCase();
     return [transaction];
   });
@@ -263,7 +279,11 @@ function hasSanitizationLoss(raw, state) {
   for (const key of rowKeys) {
     if (!Object.hasOwn(raw, key)) continue;
     const source = raw[key];
-    const restored = state[key];
+    let restored = state[key];
+    // 시드로 새로 붙은 기본 카테고리는 유실이 아니다.
+    if (key === 'categories' && !(Number(raw.categorySeed) >= CATEGORY_SEED) && Array.isArray(source)) {
+      restored = restored.filter((c) => !SEEDED_IN_V2.includes(c.id) || source.some((r) => String(r?.id ?? '').trim() === c.id));
+    }
     if (!Array.isArray(source) || source.length !== restored.length) return true;
 
     for (let index = 0; index < source.length; index++) {

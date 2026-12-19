@@ -19,7 +19,7 @@
 | 정보 노출(에러/서버 정보) | 대응 | `X-Powered-By` 제거, 5xx는 `{error, code, requestId}`만(스택·경로 비노출), 설정 오류는 일반 문구. `test/error-handler.test.mjs`, `test/auth-hardening.test.mjs` |
 | 보안 헤더 | 대응 | CSP, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, COOP, HSTS(https일 때), HTML no-store. `test/security-headers.test.mjs`, 헤드리스 Chrome에서 CSP 위반 0건 확인 |
 | 전송 구간 암호화 | 대응(인프라) | Cloudflare 터널 TLS, HSTS 15552000s(`X-Forwarded-Proto=https`일 때). 컨테이너 포트는 `127.0.0.1`에만 게시 |
-| 자동화 공격/DoS 방어 | 대응 | IP별 600/분, 상태 쓰기 30/분, 업로드 20/시간(IP+사용자), 429+`Retry-After`. 본문 크기 제한(상태 8MB, 업로드 5MB). `test/rate-limit.test.mjs` |
+| 자동화 공격/DoS 방어 | 대응 | IP별 600/분, 상태 쓰기 30/분, 업로드 20/시간(IP+사용자), 429+`Retry-After`. 본문 크기 제한(상태 10MB, 업로드 5MB). `test/rate-limit.test.mjs` |
 | 로깅/감사 | 대응 | 인증 실패·403·상태 쓰기(revision, 항목 증감)·업로드(sha256, 크기, 행 수)·다운로드·rate limit·기동 설정 문제. 금액/상호/토큰은 허용 필드 목록 밖이라 기록 불가. `test/audit.test.mjs`, `test/audit-http.test.mjs` |
 | 데이터 무결성(동시 수정/덮어쓰기) | 대응 | revision + If-Match(409), 롤링 `.bak`, 50% 축소 가드, 클라이언트 3-way 병합, 저장 실패 배너. `test/state-route.test.mjs`, `test/merge.test.mjs`, `test/sync-revision.test.mjs` |
 | 저장 데이터 보호 | 대응 | 파일 0600/디렉터리 0700, 기동 시 스윕, 비root 컨테이너, 읽기 전용 루트. `test/permissions.test.mjs` |

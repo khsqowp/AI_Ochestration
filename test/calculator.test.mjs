@@ -312,6 +312,7 @@ test('localStorage persists custom categories and ledger entries', () => {
     ],
     transactions: [{ id: 'sale', date: '2026-11-10', type: 'income', amount: 5_000, categoryId: 'other-income', note: '환급' }],
     ledgerMonth: '2026-11',
+    categorySeed: 2,
   };
   assert.equal(saveState(state, storage), true);
   assert.deepEqual(loadState(storage), state);

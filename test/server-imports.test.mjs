@@ -96,12 +96,12 @@ test('current.csv / deleted.csv regenerate after edit, recategorize, delete; ori
   await putState(stateWith([tx('t1', importId), tx('t2', importId, { amount: 7000, note: 'b' })]));
   const read = async (n) => (await readFile(path.join(dirOf('user-a', importId), n), 'utf8'));
   let current = await read('current.csv');
-  assert.ok(current.startsWith('﻿날짜,시간,상호,금액,카테고리,더치페이(분담인원),메모,수정여부\r\n'));
+  assert.ok(current.startsWith('﻿날짜,시간,상호,금액,카테고리,더치페이(분담인원),메모,고유ID,수정여부\r\n'));
   assert.ok(current.includes(`"'=HYPERLINK(""x"")"`), 'formula guarded and quoted');
   assert.equal((current.match(/,N\r\n/g) || []).length, 2);
   await putState(stateWith([tx('t1', importId, { categoryId: 'expense-shopping', splitCount: 2 }), tx('t2', importId, { amount: 7000, note: 'b' })]));
   current = await read('current.csv');
-  assert.ok(/쇼핑,2,,Y\r\n/.test(current)); assert.equal((current.match(/,N\r\n/g) || []).length, 1);
+  assert.ok(/쇼핑,2,,,Y\r\n/.test(current)); assert.equal((current.match(/,N\r\n/g) || []).length, 1);
   await putState(stateWith([tx('t2', importId, { amount: 7000, note: 'b' })]));
   const deleted = await read('deleted.csv');
   assert.match(deleted, /삭제일시/); assert.match(deleted, /5800/);

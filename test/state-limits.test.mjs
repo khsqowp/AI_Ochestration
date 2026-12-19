@@ -13,7 +13,7 @@ const limitBytes = Number(STATE_BODY_LIMIT.replace(/mb$/, '')) * 1024 * 1024;
 // sanitizeState가 허용하는 최악의 항목(id/categoryId 100자, 메모 80자 한글, 금액 최대, 시간·분할·importId 포함).
 const worst = (i) => ({
   id: `${i}`.padStart(100, 'x'), date: '2026-12-31', type: 'expense', amount: 1_000_000_000_000,
-  categoryId: 'c'.repeat(100), note: '가'.repeat(80), time: '23:59', splitCount: 20, importId: '11111111-1111-4111-8111-111111111111',
+  categoryId: 'c'.repeat(100), note: '가'.repeat(80), time: '23:59', splitCount: 20, sourceId: 's'.repeat(64), importId: '11111111-1111-4111-8111-111111111111',
 });
 
 test('the state body limit covers the schema maximum (10,000 worst-case rows) with margin', () => {
